@@ -297,7 +297,11 @@ function GK.PublicCard(poster, id)
     -- what we owe on the claim, and our answer to it (rules 4.1-4.5)
     local d0 = o.owed
     if d0 then
-        if d0.paid then
+        if d0.paid and d0.by == "m" then
+            -- marked by hand, no gold seen going (rule 4.4, 1.18): it still stops posting and adding gold
+            Say("You owe", ("%s to %s. You marked it paid, but this character never sent them gold: mail or trade it.")
+                :format(GK.MoneyText(d0.share), GK.Show(d0.to)))
+        elseif d0.paid then
             Say("You paid", ("%s to %s"):format(GK.MoneyText(d0.share), GK.Show(d0.to)))
         elseif d0.refused then
             -- said on the board since 2026-12-01, and counted on both (rule 4.6); paying after takes it back
@@ -642,8 +646,9 @@ function GK.PublicRulesParts()
             { "Claiming", "Land the killing blow on the target to claim the order." },
             { "Paying", "The poster and everyone who added gold pay the hunter by mail or trade. "
                 .. "Grudgekeeper never sends gold for you." },
-            { "Unpaid bounties", ("If you owe a bounty for %s and haven't paid or answered it, you can't post new "
-                .. "orders until you do."):format(Days(R.owedLock)) },
+            { "Unpaid bounties", ("If you owe a bounty for %s and haven't paid or answered it, you can't post orders "
+                .. "or add gold until you do. Paying means sending the gold by mail or trade from the character "
+                .. "that owes it. Marking it as paid isn't enough."):format(Days(R.owedLock)) },
             { "Refusing to pay", ("If you refuse to pay more than half of your bounties in the last %s (at least %d), "
                 .. "you can't post orders or add gold for a while."):format(Days(R.refuseFor), R.refuseMin) },
         } },
