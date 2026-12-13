@@ -298,7 +298,7 @@ function GK.PublicCard(poster, id)
     local d0 = o.owed
     if d0 then
         if d0.paid and d0.by == "m" then
-            -- marked by hand, no gold seen going (rule 4.4, 1.18): it still stops posting and adding gold
+            -- marked by hand, no gold seen going (rule 4.4, 1.17.2): it still stops posting and adding gold
             Say("You owe", ("%s to %s. You marked it paid, but this character never sent them gold: mail or trade it.")
                 :format(GK.MoneyText(d0.share), GK.Show(d0.to)))
         elseif d0.paid then
