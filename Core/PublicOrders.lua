@@ -3,7 +3,7 @@
 -- Five messages, each about the sender's own things, nothing relayed and no ask and answer (rules 5.1, 8.5):
 --   W;1;id;rev;name;class;raceFile;sex;level;reward;expires;state;hunter;why;side;mylevel;paid
 --        my public order as it stands. state: o open, c claimed (hunter: by whom), p paid, x withdrawn, e expired;
---        why: c camping, g ganking, k killed me; side: A or H; rev: my counter, the higher wins; paid (since 1.18):
+--        why: c camping, g ganking, k killed me; side: A or H; rev: my counter, the higher wins; paid (since 1.17.2):
 --        s when my client saw my gold go to the hunter by mail or trade, m when I marked it paid by hand, empty
 --        otherwise and from an older client (rule 4.4)
 --   G;1;poster;id;copper;mylevel   my pledge on that order (0: I take it back)
@@ -42,7 +42,7 @@ local MAX_NEW_PER_DAY = 5
 local TOGETHER = 5 * 60
 local LEVEL_GAP = 10                    -- rule 2.9: never on someone more than this many levels below the poster
 -- rule 4.4 on the public board as on the guild's (Guild.lua OWED_LOCK): a share owed this long with no answer - paid,
--- or I won't pay - stops our own new public orders, and since 1.18 our new gold too. A backer's debt only our own client
+-- or I won't pay - stops our own new public orders, and since 1.17.2 our new gold too. A backer's debt only our own client
 -- can know, so only ours keeps it; a poster's every client keeps (Unpaid, below). Paid means gold our client saw go to
 -- the hunter: marked paid by hand no longer lifts it (the owner, 2026-12-13, on a CurseForge comment that nobody pays
 -- their bounties: "vi burde jo nekte litt brukere å sende ut. for "reputation" har ikke så veldig mye å si").
@@ -211,7 +211,7 @@ local function Refuser(who)
     return refused >= REFUSE_MIN and refused * 2 > owed, refused, owed
 end
 
---- A bounty this poster never sent (rule 4.4, held by every client since 1.18): an order of theirs with their own gold
+--- A bounty this poster never sent (rule 4.4, held by every client since 1.17.2): an order of theirs with their own gold
 --- on it, claimed by someone else OWED_LOCK ago or more and this past week, that they neither paid with gold their client
 --- saw go to the hunter (paid "s") nor refused (a refusal counts in Refuser instead). Marked paid by hand ("m") is not
 --- enough, and it starts by itself: "Av seg selv" (the owner, 2026-12-13), since a hunter never takes back an "I was
@@ -233,7 +233,7 @@ local function Unpaid(who, now)
 end
 
 --- A share of ours left OWED_LOCK or more with no answer (rule 4.4, our own client): neither refused nor paid with gold
---- our client saw go to the hunter. A debt paid before 1.18 kept no way it was paid, and counts as paid. The debt, or nil.
+--- our client saw go to the hunter. A debt paid before 1.17.2 kept no way it was paid, and counts as paid. The debt, or nil.
 local function OwnDebt(s, now)
     for _, o in pairs(s.orders) do
         local d = o.owed
@@ -334,7 +334,7 @@ local again = false
 local function SayOrder(o)
     local text = Msg("W", PROTO, o.id, o.rev, o.n, o.c, o.rf, o.sx, o.l, o.reward, o.expires, o.state, o.hunter,
         o.why, o.side, MyLevel())
-    -- how it was paid, on the end and only when it was (rule 4.4, 1.18): any other order reads as it always did
+    -- how it was paid, on the end and only when it was (rule 4.4, 1.17.2): any other order reads as it always did
     if o.paidBy then text = text .. ";" .. o.paidBy end
     return GK.PublicSend(text, "W#" .. o.id, again)
 end
@@ -477,7 +477,7 @@ function GK.PublicPledge(poster, id, copper)
     copper = Int(copper, 0, MAX_PLEDGE)
     if not copper then return false, "Up to 10 gold from each player." end
     if not o.pot[me] and copper > 0 and Count(o.pot) >= MAX_BACKERS then return false, "It already has 10 backers." end
-    -- a debt left unanswered or a bounty never sent (rule 4.4, since 1.18): no new gold, as no new orders
+    -- a debt left unanswered or a bounty never sent (rule 4.4, since 1.17.2): no new gold, as no new orders
     if copper > 0 then
         local debt = OwnDebt(s, now)
         local unsent = not debt and Unpaid(me, now)
@@ -530,7 +530,7 @@ local function OnOrder(who, f)
     local name, rf = f[5], f[7]
     local reward, expires = Int(f[10], 0, MAX_REWARD), Int(f[11], 0, 2 ^ 31)
     local state, hunter, why, side = f[12], f[13], f[14], f[15]
-    -- how it was paid (rule 4.4, 1.18): only s or m, and only on a paid order; anything else is none
+    -- how it was paid (rule 4.4, 1.17.2): only s or m, and only on a paid order; anything else is none
     local paidBy = state == "p" and (f[17] == "s" or f[17] == "m") and f[17] or nil
     if not (id and rev and LooksLikeName(name) and reward and expires and RANK[state]) then return end
     if side ~= "A" and side ~= "H" then return end
@@ -578,7 +578,7 @@ local function OnOrder(who, f)
     if Paused(s, target, now) then return end
     if TooFarBelow(f[16], f[9]) then return end          -- rule 2.9, by the levels the order says
     if Refuser(who) then return end                      -- rule 4.8, by the refusals we heard this past week
-    if Unpaid(who, now) then return end                  -- rule 4.4, a bounty of theirs never sent (1.18)
+    if Unpaid(who, now) then return end                  -- rule 4.4, a bounty of theirs never sent (1.17.2)
     if OpenOf(s, who) >= MAX_OPEN_PER_POSTER then return end
     -- one order on a player (rule 2.6): the one posted first stays, on every client, and only two posted at once are
     -- weighed by when each says it went up (TOGETHER, above). One we put gold on is weighed as any other: kept for its
@@ -638,7 +638,7 @@ local function OnPledge(who, f)
         return
     end
     if not o.pot[who] and Count(o.pot) >= MAX_BACKERS then return end
-    -- over the refusal lock (rule 4.8), or a bounty of theirs never sent (rule 4.4, 1.18): no new gold and no more of it;
+    -- over the refusal lock (rule 4.8), or a bounty of theirs never sent (rule 4.4, 1.17.2): no new gold and no more of it;
     -- taking it back is above, always
     if (Refuser(who) or Unpaid(who)) and (not o.pot[who] or copper > (o.pot[who].c or 0)) then return end
     o.pot[who] = { c = copper, t = time() }
@@ -773,7 +773,7 @@ end
 
 --- What we owe on public claims, the oldest first: { o, share, to, public = true }, for the mailbox's card (Mail.lua).
 --- Not what we paid or said we won't, and not past the time our closed orders are kept. One we only marked paid stays
---- (rule 4.4, 1.18): it still stops us, and gold sent after counts (GK.GaveMoney).
+--- (rule 4.4, 1.17.2): it still stops us, and gold sent after counts (GK.GaveMoney).
 function GK.PublicOwed()
     local s, out = Store(), {}
     if not s then return out end
@@ -789,7 +789,7 @@ end
 
 --- We paid what we owe on it. how "s": our gold went to the hunter by mail or in a trade, as our client saw it (Mail.lua,
 --- GK.GaveMoney); anything else is marked by hand, another way. As its poster the order says so, paid (state p) and how,
---- for everyone who heard the claim. Only gold sent lifts the unpaid lock (rule 4.4, 1.18), so gold sent after a mark
+--- for everyone who heard the claim. Only gold sent lifts the unpaid lock (rule 4.4, 1.17.2), so gold sent after a mark
 --- by hand still counts and says so.
 function GK.PublicPaid(o, how)
     if not (o and o.owed) then return false end

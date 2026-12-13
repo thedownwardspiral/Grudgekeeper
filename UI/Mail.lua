@@ -65,9 +65,10 @@ local function AllOwed()
     return out
 end
 
---- One debt paid: the guild's by its share (GK.PayShare), a public one on its order (GK.PublicPaid).
-local function Pay(e)
-    if e.public then GK.PublicPaid(e.o, "s") else GK.PayShare(e.o, e.to) end
+--- One debt paid: the guild's by its share (GK.PayShare), a public one on its order (GK.PublicPaid). how "s" only from
+--- GK.GaveMoney, our gold seen going: the card's Paid button marks it by hand, which lifts no unpaid lock (rule 4.4).
+local function Pay(e, how)
+    if e.public then GK.PublicPaid(e.o, how) else GK.PayShare(e.o, e.to) end
 end
 
 --- Money we gave a player, by mail or in a trade: it pays what we owe them, oldest first. What falls
@@ -88,7 +89,7 @@ function GK.GaveMoney(to, copper)
     while debts[i] and have >= debts[i].share do
         local e = debts[i]
         have = have - e.share
-        Pay(e)
+        Pay(e, "s")
         -- Money handled for you: the one kind of news that goes in chat.
         print(("%s: bounty paid - %s to %s for %s."):format(GK.TAG, GK.MoneyText(e.share), GK.Show(key),
             GK.Show(e.o.n)))
@@ -162,6 +163,10 @@ local function Row(i)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Paid another way")
         GameTooltip:AddLine("Mark it paid. Money you mail or trade them is marked by itself.", 1, 1, 1, true)
+        -- a public one marked by hand still stops posting and adding gold (rule 4.4, 1.17.2)
+        if b.entry and b.entry.public then
+            GameTooltip:AddLine("A public bounty still counts as unpaid until you send the gold.", 1, 1, 1, true)
+        end
         GameTooltip:Show()
     end)
     b.paid:SetScript("OnLeave", function() GameTooltip:Hide() end)

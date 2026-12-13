@@ -99,7 +99,7 @@ to this file.
 4.4 A bounty owed for 3 days with no word of paying stops your new orders until it is paid. This is built for the
     guild (#18), and applies on public too. (11) **Picked**. Built on public in #47 (2026-12-01): an answer, paid or
     I won't pay, lifts it, and only your own client keeps it. Daniel: good, keep it (#15, 2026-12-02).
-    Since 1.18 (the owner, 2026-12-13, on a CurseForge comment that nobody pays their bounties: "vi burde jo nekte
+    Since 1.17.2 (the owner, 2026-12-13, on a CurseForge comment that nobody pays their bounties: "vi burde jo nekte
     litt brukere å sende ut. for "reputation" har ikke så veldig mye å si", then "Av seg selv"):
     - it stops new gold as well as new orders;
     - paid means gold your own client saw go to the hunter by mail or in a trade (4.3). Marked paid by hand no longer

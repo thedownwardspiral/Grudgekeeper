@@ -59,7 +59,9 @@ leaderboard, and kill orders with a bounty on them.
   more than 10 levels below you, up to 50g from you and 10g from each of ten backers, for 7 days, and one order per
   player - anyone else adds gold to it. The first killing blow on the target claims it; whoever put gold on it gets a
   letter and the mailbox's card, and decides: **Mark as paid** or **I won't pay**. Refusals show on both the payer
-  and the hunter, as counts of the past week. A day after a claim its hunter can press **I was not paid**, and every
+  and the hunter, as counts of the past week. Leave a bounty unpaid for 3 days after the claim and you can't post
+  orders or add gold until you send the gold by mail or trade, or refuse: **Mark as paid** isn't enough, and every
+  player on the board holds a poster to it. A day after a claim its hunter can press **I was not paid**, and every
   card counts it against the poster's record of paying out. Leaderboard, **Public** ranks this week's points as each player says
   them. **Hide** on a public card drops a player, or every order on a target; Settings, Public board lists them under
   **Manage hidden players**, with Unhide, and hides a player by name there too. Every message carries the sender's level, and one whose level can't be true - lower than before, higher than
@@ -67,7 +69,7 @@ leaderboard, and kill orders with a bounty on them.
 - At a mailbox a card beside it lists the bounties you owe - each hunter and their part, in coins - in the game's
   mail window or another addon's, such as TSM's. **Fill in mail** writes the letter in the game's own window (hover
   it to see the letter first), and you press Send. Gold you mail or trade someone you owe marks it paid by itself;
-  **Paid** marks one paid another way.
+  **Paid** marks one paid another way, which a public bounty doesn't count as sent.
 - `/grudge options` opens the settings, a page of the ledger with its tabs still under it. **Arrange on screen** there, or
   `/grudge arrange`, lets you drag the letter icon, the splash and the toasts where you want them.
 - `/grudge test` puts three sample letters in your pile.
