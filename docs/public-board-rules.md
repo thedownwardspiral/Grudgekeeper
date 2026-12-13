@@ -99,6 +99,18 @@ to this file.
 4.4 A bounty owed for 3 days with no word of paying stops your new orders until it is paid. This is built for the
     guild (#18), and applies on public too. (11) **Picked**. Built on public in #47 (2026-12-01): an answer, paid or
     I won't pay, lifts it, and only your own client keeps it. Daniel: good, keep it (#15, 2026-12-02).
+    Since 1.18 (the owner, 2026-12-13, on a CurseForge comment that nobody pays their bounties: "vi burde jo nekte
+    litt brukere å sende ut. for "reputation" har ikke så veldig mye å si", then "Av seg selv"):
+    - it stops new gold as well as new orders;
+    - paid means gold your own client saw go to the hunter by mail or in a trade (4.3). Marked paid by hand no longer
+      lifts it, and such a debt stays on the mailbox card, so gold sent after still counts;
+    - a poster is held by every client: an order of theirs with their own gold on it, claimed by someone else 3 days
+      ago or more and in the past week, that they neither paid with gold nor refused. Every client drops a new order or
+      new gold from them, as for 4.8, and their own client says why. It starts by itself, never waiting on the hunter.
+      The poster's W says how it was paid in a last field (s gold sent, m marked by hand), and the poster says their
+      claimed orders with gold again for the week, so a client that missed the paid learns it. A paid W from a client
+      from before the field counts as paid. A backer's gold is never said paid on the board, so a backer is held only
+      by their own client.
 4.5 On public, a payer may answer "not convinced". That is kept as a dispute, and never locks anyone. (11) **Picked**
 4.6 A dispute is said on the channel (D) and shows on both, as counts of all: the hunter's claims this past week with
     how many were disputed, and the payer's debts with how many they refused. It is read only from someone who had

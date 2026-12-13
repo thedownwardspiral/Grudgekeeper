@@ -7326,6 +7326,11 @@ local function order(GK, t)
     local o = { id = 1, rev = 1, name = GANK, c = "ROGUE", rf = "Orc", sx = 2, l = 40, reward = 200000,
         expires = time() + 47 * 3600, state = "o", hunter = "", why = "g", side = "A", ml = 50 }
     for k, v in pairs(t or {}) do o[k] = v end
+    -- paid (1.18) on the end only when a case gives one, as a client from before it never sends it
+    if o.paid then
+        return signed(GK, "W", 1, o.id, o.rev, o.name, o.c, o.rf, o.sx, o.l, o.reward, o.expires, o.state, o.hunter,
+            o.why, o.side, o.ml, o.paid)
+    end
     return signed(GK, "W", 1, o.id, o.rev, o.name, o.c, o.rf, o.sx, o.l, o.reward, o.expires, o.state, o.hunter, o.why,
         o.side, o.ml)
 end
@@ -7686,8 +7691,9 @@ controlled("public board rules: the sheet tells the rules' own numbers, in the n
     eq(said["Reward"], "Up to 50 gold. An order lasts 7 days.")
     eq(said["After a claim"], "Nobody can post an order on that player for 24 hours.")
     eq(said["Backing an order"], "Up to 10 gold from each player, and up to 10 players on one order.")
-    eq(said["Unpaid bounties"], "If you owe a bounty for 3 days and haven't paid or answered it, you can't post new "
-        .. "orders until you do.")
+    eq(said["Unpaid bounties"], "If you owe a bounty for 3 days and haven't paid or answered it, you can't post orders "
+        .. "or add gold until you do. Paying means sending the gold by mail or trade from the character that owes it. "
+        .. "Marking it as paid isn't enough.")
     eq(said["Refusing to pay"], "If you refuse to pay more than half of your bounties in the last 7 days (at least 3), "
         .. "you can't post orders or add gold for a while.")
 end, {
@@ -7797,12 +7803,153 @@ controlled("public orders: a share owed 3 days with no answer stops new orders; 
     GK.PublicRefuse(o)
     assert(GK.PublicCanPost(t), "I won't pay: a dispute, never a lock (rule 4.5)")
     o.owed.refused = nil
+    -- marked paid by hand: still stopped, and it says how out, since 1.18 ("vi burde jo nekte litt brukere å sende ut",
+    -- the owner, 2026-12-13)
     GK.PublicPaid(o)
-    assert(GK.PublicCanPost(t), "paid")
+    local byHand = "You marked your bounty to Edvard as paid, but this character never sent them gold: mail or trade it."
+    eq(select(2, GK.PublicCanPost(t)), byHand)
+    W.hearBoard("Peer Two", order(GK, { id = 1, name = nameOf("Orc", 3) }))
+    eq(select(2, GK.PublicPledge("Peer Two", 1, 10000)), byHand, "no new gold either")
+    -- the gold seen going (Mail.lua, GK.GaveMoney): lifted
+    assert(GK.PublicPaid(o, "s"), "gold sent after a mark by hand still counts")
+    assert(GK.PublicCanPost(t), "paid with gold")
+    assert(GK.PublicPledge("Peer Two", 1, 10000), "and gold again")
 end, {
-    { "the lock", "        if d and not d.paid and not d.refused and now - (d.t or now) >= OWED_LOCK then",
-      "        if false then", PO },
+    { "the lock", "        if d and not d.refused and not (d.paid and d.by ~= \"m\") and now - (d.t or now) >= OWED_LOCK then return d end",
+      "        if false then return d end", PO },
+    { "gold only", "        if d and not d.refused and not (d.paid and d.by ~= \"m\") and now - (d.t or now) >= OWED_LOCK then return d end",
+      "        if d and not d.refused and not d.paid and now - (d.t or now) >= OWED_LOCK then return d end", PO },
+    { "no gold", "    if copper > 0 then\n        local debt = OwnDebt(s, now)", "    if false then\n        local debt = OwnDebt(s, now)", PO },
+    { "sent counts", '    how = how == "s" and "s" or "m"', '    how = "m"', PO },
     { "three days", "local OWED_LOCK = 3 * GK.DAY", "local OWED_LOCK = 30 * GK.DAY", PO },
+})
+
+-- Rule 4.4 on every client (1.18; the owner, 2026-12-13, on a CurseForge comment that nobody pays: "vi burde jo nekte
+-- litt brukere å sende ut. for "reputation" har ikke så veldig mye å si", then "Av seg selv"): a poster whose order with
+-- their own gold on it was claimed 3 days ago, and who never sent the gold by mail or trade as their own client saw it,
+-- posts and backs nothing on our board. Marked paid by hand is not enough; a refusal counts in rule 4.8 instead; a paid
+-- order from a client from before the field counts as paid. Fails without it: a poster who ignored a claim went on
+-- posting on every board.
+controlled("public orders: a poster who never sent a bounty is held by every client from 3 days on, till the gold goes", function()
+    local GK = boardOn()
+    W.hearBoard(KARI, order(GK, { id = 1, name = nameOf("Orc", 1) }))
+    W.hearBoard(EDVARD, signed(GK, "K", 1, KARI, 1, 45))
+    W.advance(GK.DAY)
+    W.hearBoard(KARI, order(GK, { id = 2, name = nameOf("Orc", 2) }))
+    assert(held(GK, KARI, 2), "a day after the claim: nothing yet")
+    W.advance(2 * GK.DAY + 60)
+    W.hearBoard(KARI, order(GK, { id = 3, name = nameOf("Orc", 3) }))
+    eq(held(GK, KARI, 3), nil, "3 days on and never paid: her new order is not taken")
+    W.hearBoard("Peer Five", order(GK, { id = 1, name = nameOf("Orc", 15) }))
+    W.hearBoard(KARI, signed(GK, "G", 1, "Peer Five", 1, 10000, 50))
+    eq(held(GK, "Peer Five", 1).pot[KARI], nil, "...nor her new gold")
+    -- marked paid by hand: still held
+    W.hearBoard(KARI, order(GK, { id = 1, rev = 2, name = nameOf("Orc", 1), state = "p", hunter = EDVARD, paid = "m" }))
+    W.hearBoard(KARI, order(GK, { id = 4, name = nameOf("Orc", 4) }))
+    eq(held(GK, KARI, 4), nil, "marked paid by hand: still not taken")
+    -- her gold seen going to the hunter: taken again
+    W.hearBoard(KARI, order(GK, { id = 1, rev = 3, name = nameOf("Orc", 1), state = "p", hunter = EDVARD, paid = "s" }))
+    W.hearBoard(KARI, order(GK, { id = 5, name = nameOf("Orc", 5) }))
+    assert(held(GK, KARI, 5), "paid with gold: taken")
+    W.hearBoard(KARI, signed(GK, "G", 1, "Peer Five", 1, 10000, 50))
+    eq(held(GK, "Peer Five", 1).pot[KARI] ~= nil, true, "...and her gold")
+    -- a client from before the field: its paid says nothing either way, so it counts as paid
+    W.hearBoard("Peer Four", order(GK, { id = 1, name = nameOf("Orc", 6) }))
+    W.hearBoard(EDVARD, signed(GK, "K", 1, "Peer Four", 1, 45))
+    W.hearBoard("Peer Four", order(GK, { id = 1, rev = 2, name = nameOf("Orc", 6), state = "p", hunter = EDVARD }))
+    -- none of the poster's own gold on it: nothing owed
+    W.hearBoard("Peer Six", order(GK, { id = 1, name = nameOf("Orc", 7), reward = 0 }))
+    W.hearBoard(EDVARD, signed(GK, "K", 1, "Peer Six", 1, 45))
+    -- refused by its poster: rule 4.8's to count, and one of one is under its floor
+    W.hearBoard("Peer Seven", order(GK, { id = 1, name = nameOf("Orc", 8) }))
+    W.hearBoard(EDVARD, signed(GK, "K", 1, "Peer Seven", 1, 45))
+    W.hearBoard("Peer Seven", signed(GK, "D", 1, "Peer Seven", 1, EDVARD, 1, 50))
+    W.advance(3 * GK.DAY + 60)
+    W.hearBoard("Peer Four", order(GK, { id = 2, name = nameOf("Orc", 9) }))
+    assert(held(GK, "Peer Four", 2), "paid by a client from before the field: taken")
+    W.hearBoard("Peer Six", order(GK, { id = 2, name = nameOf("Orc", 10) }))
+    assert(held(GK, "Peer Six", 2), "none of her own gold on it: taken")
+    W.hearBoard("Peer Seven", order(GK, { id = 2, name = nameOf("Orc", 11) }))
+    assert(held(GK, "Peer Seven", 2), "refused, not ignored: taken")
+end, {
+    { "orders", "    if Unpaid(who, now) then return end                  -- rule 4.4, a bounty of theirs never sent (1.18)\n",
+      "", PO },
+    { "gold", "(Refuser(who) or Unpaid(who))", "(Refuser(who))", PO },
+    { "three days", "and age >= OWED_LOCK and age < KEEP_CLOSED", "and age < KEEP_CLOSED", PO },
+    { "by hand", '(o.state == "c" or (o.state == "p" and o.paidBy == "m"))', '(o.state == "c")', PO },
+    { "how heard", '        if state == "p" then o.paidBy = paidBy end\n', "", PO },
+    { "older client", '(o.state == "c" or (o.state == "p" and o.paidBy == "m"))',
+      '(o.state == "c" or (o.state == "p" and o.paidBy ~= "s"))', PO },
+    { "her own gold", "if o.poster == who and (o.reward or 0) > 0 and o.hunter", "if o.poster == who and o.hunter", PO },
+    { "refused", " and not (o.disputes and o.disputes[who])", "", PO },
+})
+
+-- Ours under rule 4.4 on every client (1.18): our claimed order with gold on it is said again for the week, with how it
+-- was paid, so a client that heard the claim but missed our paid learns it; marked by hand, our card says we still owe;
+-- and a bounty every client holds against us stops our own posting, even where our own debt is gone. Fails without it:
+-- our paid went out once, and a client that missed it held us for a week.
+controlled("public orders: ours - a claimed order said again for a week with how it was paid, and held as others hold it", function()
+    local GK = boardPages((boardOn()))
+    local function Foe(key) GK.char.foes[key] = { k = 0, d = 1, hits = {}, last = time(), lastDeath = time() - 60 } end
+    Foe(GANK)
+    local o = assert(GK.PublicPost({ key = GANK, rf = "Orc", l = 52 }, 200000, "c"))
+    W.hearBoard(EDVARD, signed(GK, "K", 1, ME, o.id, 45))
+    eq(o.state, "c")
+    assert(o.owed, "we owe Edvard our reward")
+    local function Ws(id, tail)
+        local head, n = "W;1;" .. id .. ";", 0
+        for _, m in ipairs(W.boardSent) do
+            local body = m.text:match("^(.*);%x%x%x%x%x%x%x%x$") or m.text
+            if body:sub(1, #head) == head and body:sub(-#tail) == tail then n = n + 1 end
+        end
+        return n
+    end
+    -- by hand: said paid with m, and the card says we still owe
+    W.boardSent = {}
+    GK.PublicPaid(o)
+    W.advance(5)
+    eq(Ws(o.id, ";m"), 1, "said: paid, by hand")
+    eq(o.state, "p")
+    local owe
+    for _, l in ipairs(GK.PublicCard(ME, o.id).lines) do
+        if l:find("You marked it paid, but this character never sent them gold: mail or trade it.", 1, true) then owe = l end
+    end
+    assert(owe and owe:find("^You owe:"), tostring(owe))
+    -- the gold seen going: said again, now with s, and again with our orders for the week
+    W.boardSent = {}
+    assert(GK.PublicPaid(o, "s"))
+    W.advance(5)
+    eq(Ws(o.id, ";m"), 0)
+    eq(Ws(o.id, ";s"), 1, "said: paid with gold")
+    W.boardSent = {}
+    W.advance(20 * 60)
+    assert(Ws(o.id, ";s") >= 1, "said again with ours, for a client that missed it")
+    -- another of ours, claimed and left: every client holds it, so we do too, though our own debt is gone
+    Foe("Other Orc")
+    local o2 = assert(GK.PublicPost({ key = "Other Orc", rf = "Orc", l = 52 }, 200000, "c"))
+    W.hearBoard(EDVARD, signed(GK, "K", 1, ME, o2.id, 45))
+    W.advance(3 * GK.DAY + 60)
+    o2.owed = nil
+    Foe("Third Orc")
+    local _, why = GK.PublicCanPost({ key = "Third Orc", rf = "Orc", l = 52 })
+    assert(why and why:find("^You never sent Edvard the bounty for "), tostring(why))
+    -- past the week: no longer said
+    W.advance(5 * GK.DAY)
+    W.boardSent = {}
+    W.advance(20 * 60)
+    eq(Ws(o.id, ";s"), 0, "a week after the claim: not said again")
+end, {
+    { "said again", '        elseif o.poster == me and (o.state == "c" or o.state == "p") and o.hunter and (o.reward or 0) > 0',
+      "        elseif false", PO },
+    { "the week", "            and now - (o.closedAt or now) < KEEP_CLOSED then\n            -- our claimed order with gold",
+      "            then\n            -- our claimed order with gold", PO },
+    { "how said", '    if o.paidBy then text = text .. ";" .. o.paidBy end\n', "", PO },
+    { "gold after a mark", '    if d.paid and not (how == "s" and d.by == "m") then return false end', "    if d.paid then return false end", PO },
+    { "ours held", "    local unsent = not debt and Unpaid(me, now)\n    if debt or unsent then return false, DebtWhy(debt, unsent) end\n"
+      .. "    -- refused too much of what we owed this past week (rule 4.8): no new orders",
+      "    local unsent = nil\n    if debt or unsent then return false, DebtWhy(debt, unsent) end\n"
+      .. "    -- refused too much of what we owed this past week (rule 4.8): no new orders", PO },
+    { "the card", '        if d0.paid and d0.by == "m" then', "        if false then", "UI/PublicBoard.lua" },
 })
 
 -- Rule 3.6, choice 14 (the owner's draft A, Daniel agrees, 2026-12-01): a claimer more than 10 levels under the target
@@ -8018,7 +8165,7 @@ end, {
       "return refused * 2 > owed, refused, owed", PO },
     { "orders", "    if Refuser(who) then return end                      -- rule 4.8, by the refusals we heard this past week\n",
       "", PO },
-    { "gold", "    if Refuser(who) and (not o.pot[who] or copper > (o.pot[who].c or 0)) then return end\n", "", PO },
+    { "gold", "(Refuser(who) or Unpaid(who))", "(Unpaid(who))", PO },
 })
 
 -- Ours under the refusal lock (rule 4.8): posting and new gold say why; taking a pledge back still works.
@@ -8526,12 +8673,16 @@ controlled("public orders: a claim on an order we backed is what we owe its hunt
     W.hearBoard("Peer One", signed(GK, "K", 1, KARI, 1, 45))
     eq(#got, 1, "a later claim makes no second debt")
     assert(GK.PublicPaid(owed[1].o))
-    eq(#GK.PublicOwed(), 0, "paid: off the list")
-    eq(GK.PublicPaid(owed[1].o), false, "paid once")
+    eq(#GK.PublicOwed(), 1, "marked paid by hand: still on the list, so gold sent after counts (1.18)")
+    assert(GK.PublicPaid(owed[1].o, "s"))
+    eq(#GK.PublicOwed(), 0, "paid with gold: off the list")
+    eq(GK.PublicPaid(owed[1].o, "s"), false, "paid once")
+    eq(GK.PublicPaid(owed[1].o), false, "and a mark after the gold changes nothing")
 end, {
     { "the debt", "    Owe(o, now)" .. NL .. "    -- ours: the order says so", "    -- ours: the order says so", PO },
     { "the letter", "    if GK.PublicClaimLetter then GK.PublicClaimLetter(o, share) end", "", PO },
-    { "paid leaves", "if d and not d.paid and not d.refused then", "if d then", PO },
+    { "paid leaves", "if d and not d.refused and not (d.paid and d.by ~= \"m\") then", "if d then", PO },
+    { "by hand stays", "if d and not d.refused and not (d.paid and d.by ~= \"m\") then", "if d and not d.refused and not d.paid then", PO },
 })
 
 controlled("public orders: a W naming a hunter whose K we missed is a debt too", function()

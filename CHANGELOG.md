@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Right-click menu.** Grudgekeeper no longer adds anything to the menu on your own portrait.
+- **Unpaid bounties.** If you leave a public bounty unpaid for 3 days after the claim, you can't post orders or add gold until you pay it or say you won't. Paying means sending the gold by mail or trade. Marking it as paid isn't enough.
 
 ## 1.17.1
 

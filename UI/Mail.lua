@@ -67,7 +67,7 @@ end
 
 --- One debt paid: the guild's by its share (GK.PayShare), a public one on its order (GK.PublicPaid).
 local function Pay(e)
-    if e.public then GK.PublicPaid(e.o) else GK.PayShare(e.o, e.to) end
+    if e.public then GK.PublicPaid(e.o, "s") else GK.PayShare(e.o, e.to) end
 end
 
 --- Money we gave a player, by mail or in a trade: it pays what we owe them, oldest first. What falls
