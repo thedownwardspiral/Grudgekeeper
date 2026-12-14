@@ -66,7 +66,9 @@ this list, the list wins: the rest is the PR as it was written.
   both lists, each with who put them there. Moving a player only moves your own mark.
 - **D6. Tags.** A note can carry one tag. Shame has preset tags (Ninja looter, Scammer, Toxic, Griefer,
   Leaver), Kudos has its own (Helpful, Kind, Skilled, Great healer, Great tank, Fair looter, Fun to group
-  with), and a player can type a custom one (at most 24 characters). Every preset has an icon (Ninja looter a
+  with), and a player can type a custom one (at most 24 characters). The note sheet offers the presets and your
+  own custom tags; a guildmate's stays on their note and is not offered to you (the owner, 2026-12-14; until then
+  every guildmate's was). Every preset has an icon (Ninja looter a
   rogue's stealth, Scammer a coin, Helpful a renew, and so on) and a custom tag gets a note. The data is in
   `Notes.lua`; `GK.TagIcon(tag)` gives the texture path and `GK.TagText(tag, size)` the `|T...|t Tag` text
   that every place a tag is shown uses (rows, cards, tooltip, warnings, menus). The note sheet draws the
