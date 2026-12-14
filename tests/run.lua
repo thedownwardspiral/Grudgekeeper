@@ -8073,7 +8073,7 @@ controlled("public orders: a hunter's \"I was not paid\" counts on the poster th
 end, {
     { "a day", "    if on == 1 and time() - (o.closedAt or time()) < PAID_AFTER then return end\n", "", PO },
     { "its hunter", "    if who ~= o.hunter or who == o.poster then return end", "    if who == o.poster then return end", PO },
-    { "a level", "D = 7, N = 6, L = 3 }", "D = 7, L = 3 }", "Core/Public.lua" },
+    { "a level", "D = 7, N = 6, L = 3,", "D = 7, L = 3,", "Core/Public.lua" },
     { "counted", '            if o.state == "p" and not o.notPaid then', '            if o.state == "p" then', PO },
     { "taken back", "    o.notPaid = on == 1 and time() or nil", "    o.notPaid = time()", PO },
     { "the line", '            Say(nil, ("%s says they were not paid."):format(GK.Show(o.hunter)))', "", "UI/PublicBoard.lua" },
@@ -8547,6 +8547,160 @@ end, {
     { "where on the card", '    if place then Say("Where", place) end', "", "UI/PublicBoard.lua" },
     { "when on the card", '    if o.at then Say("When", GK.Ago(o.at)) end', "", "UI/PublicBoard.lua" },
     { "posted on the card", '    Say("Posted", GK.Ago(Posted(o)))', "", "UI/PublicBoard.lua" },
+})
+
+-- Rule 7.6 (the owner, 2026-12-14: "om du har public på kan du få varsel om hvor de er ... så kan kill list targets
+-- trackes litt ekstra ? ikke alle som kan drepe dem ikke sant, så kanskje bare løpt forbi"): whoever has the board on and
+-- sees an open order's target says where they stand, once in five minutes a target; a sighting heard goes on the order,
+-- its row, its card and the map, and warns the poster and backers who turned it on. Fails without it: nobody on the
+-- board ever heard where a target was.
+local function boardSights()
+    local GK, LIB = boardOn()
+    boardPages(GK)
+    W.loadFile("UI/MapPins.lua", GK)
+    GK.AgoShort = function(t)                                        -- Window.lua's, not loaded here
+        local s = time() - t
+        return s < 60 and "now" or ("%dm ago"):format(math.floor(s / 60))
+    end
+    GK.Ago = function(t) return ("%dm"):format(math.floor((time() - t) / 60)) end
+    local spot = { 1434, 0.4123, 0.5 }
+    LIB.MyPosition = function() return spot[1], spot[2], spot[3] end
+    local function Sent(letter)
+        local out = {}
+        for _, m in ipairs(W.boardSent) do
+            local body = m.text:match("^(.*);%x%x%x%x%x%x%x%x$")
+            if body and body:sub(1, #letter + 1) == letter .. ";" then out[#out + 1] = body end
+        end
+        return out
+    end
+    return GK, spot, Sent
+end
+
+controlled("public orders: a sighting of an order's target - ours goes out from where we stand, one heard shows on the "
+    .. "row, the card and the map, and warns its poster and backers", function()
+    local GK, spot, Sent = boardSights()
+    local warned = {}
+    GK.Warn = function(text) warned[#warned + 1] = text end          -- Notice.lua's
+    W.hearBoard(KARI, order(GK, { id = 1, name = GANK }))
+    W.advance(3)
+    W.boardSent = {}
+    -- we see them: where we stand, in thousandths of the zone, and our level
+    GK.PublicSighted(GANK)
+    GK.PublicSighted("Nobody Wanted")                               -- no order on them: nothing
+    W.advance(5)
+    eq(#Sent("S"), 1)
+    eq(Sent("S")[1], msg("S", 1, GANK, 1434, 412, 500, 60))
+    local o = held(GK, KARI, 1)
+    eq(o.seen.by, ME)
+    eq(o.seen.m, 1434)
+    eq(o.seen.x, 412)
+    local function RowOf(name)
+        for _, it in ipairs(GK.PublicItems()) do
+            if it.name == name then return it end
+        end
+    end
+    eq(RowOf(GANK).sub, "by " .. GK.Show(KARI) .. " - seen in Stranglethorn Vale, just now")
+    local card = table.concat(GK.PublicCard(KARI, 1).lines, "|")
+    assert(card:find("Last seen: Stranglethorn Vale, 0m, by you", 1, true), card)
+    -- once in five minutes
+    W.advance(60)
+    GK.PublicSighted(GANK)
+    W.advance(5)
+    eq(#Sent("S"), 1, "a minute on: not again")
+    -- not on a map the lib's list doesn't hold (a dungeon's), and not while Report targets I see is unticked
+    W.advance(300)
+    spot[1] = 9999
+    GK.PublicSighted(GANK)
+    W.advance(5)
+    eq(#Sent("S"), 1, "The Deadmines: no zone of the list")
+    spot[1] = 1424
+    GK.db.publicReport = false
+    GK.PublicSighted(GANK)
+    W.advance(5)
+    eq(#Sent("S"), 1, "unticked")
+    GK.db.publicReport = nil
+    GK.PublicSighted(GANK)
+    W.advance(5)
+    eq(#Sent("S"), 2, "five minutes on, ticked: again")
+    -- Edvard's, heard: on the order, its row, its card and the map, taken as now
+    W.advance(300)
+    W.hearBoard(EDVARD, signed(GK, "S", 1, GANK, 1423, 100, 200, 50))
+    eq(o.seen.by, EDVARD)
+    eq(o.seen.m, 1423)
+    eq(o.seen.t, time())
+    W.advance(120)
+    eq(RowOf(GANK).sub, "by " .. GK.Show(KARI) .. " - seen in Eastern Plaguelands, 2m ago")
+    card = table.concat(GK.PublicCard(KARI, 1).lines, "|")
+    assert(card:find("Last seen: Eastern Plaguelands, 2m, by " .. GK.Show(EDVARD), 1, true), card)
+    local pins = GK.MapPinData()
+    eq(#pins, 1)
+    eq(pins[1].o, o)
+    eq(pins[1].m, 1423)
+    eq(pins[1].public, true)
+    eq(#GK.MapPinData(time() + 16 * 60), 0, "sixteen minutes on: no pin")
+    -- not kept: a zone the list doesn't hold, a spot off the map, word from the target, a message with no level
+    W.hearBoard(EDVARD, signed(GK, "S", 1, GANK, 9999, 100, 200, 50))
+    W.hearBoard(EDVARD, signed(GK, "S", 1, GANK, 1424, 1001, 200, 50))
+    W.hearBoard(GANK, signed(GK, "S", 1, GANK, 1424, 100, 200, 50))
+    W.hearBoard(KARI, signed(GK, "S", 1, GANK, 1424, 100, 200, ""))
+    eq(o.seen.m, 1423, "none of them")
+    -- no warning: not ours, and for ours only once it is turned on
+    eq(#warned, 0)
+    o.pot[ME] = { c = 10000, t = time() }
+    W.hearBoard(EDVARD, signed(GK, "S", 1, GANK, 1424, 100, 200, 50))
+    eq(#warned, 0, "ours, the warning off")
+    GK.db.alertPublicSeen = "screen"
+    W.advance(301)
+    W.hearBoard(EDVARD, signed(GK, "S", 1, GANK, 1424, 100, 200, 50))
+    eq(warned[1], "Public kill order: " .. GK.Show(GANK) .. " seen in Hillsbrad Foothills")
+    W.advance(120)
+    W.hearBoard(EDVARD, signed(GK, "S", 1, GANK, 1424, 110, 200, 50))
+    eq(#warned, 1, "once in ten minutes")
+    eq(o.seen.x, 110, "the newest kept all the same")
+    o.pot[ME] = nil
+    W.advance(601)
+    W.hearBoard(EDVARD, signed(GK, "S", 1, GANK, 1424, 100, 200, 50))
+    eq(#warned, 1, "not ours any more")
+end, {
+    { "said", '    if not GK.PublicSend(Msg("S", PROTO, key, m, x, y, MyLevel()), "S#" .. key) then return end',
+      "    do return end", PO },
+    { "five minutes", "    if lastSeenAt[key] and now - lastSeenAt[key] < REPORT_GAP then return end", "", PO },
+    { "a map we know", "    m = ok and KnownMap(m)", "    m = ok and m", PO },
+    { "unticked", 'GK.db.publicReport == false or ', "", PO },
+    { "kept", "            o.seen = { by = by, m = m, x = x, y = y, t = now }", "", PO },
+    { "a map we know, heard", "f[3], KnownMap(f[4]), Int(f[5], 0, 1000)", "f[3], Int(f[4], 1, 1e6), Int(f[5], 0, 1000)", PO },
+    { "not from the target", "    if not target or target == who then return end", "    if not target then return end", PO },
+    { "a level", "L = 3, S = 7 }", "L = 3 }", "Core/Public.lua" },
+    { "only ours", "    if not ours then return end", "", PO },
+    { "ten minutes", "    if warnedAt[target] and now - warnedAt[target] < SEEN_WARN_GAP then return end", "", PO },
+    { "the row", '            if type(seen) == "table" and seen.t then' .. NL .. "                local when",
+      "            if false then" .. NL .. "                local when", "UI/PublicBoard.lua" },
+    { "the card", '    if type(seen) == "table" and seen.t then' .. NL .. '        Say("Last seen"',
+      "    if false then" .. NL .. '        Say("Last seen"', "UI/PublicBoard.lua" },
+    { "the pin", "                list[#list + 1] = { o = o, m = s.m, x = s.x / 1000, y = s.y / 1000, public = true }",
+      "", "UI/MapPins.lua" },
+})
+
+-- At most 20 of ours an hour, under the 50 a client says (rule 8.3), so a camp full of targets never crowds out our own
+-- orders. Fails without the cap: every target seen went out.
+controlled("public orders: at most 20 sightings of ours an hour", function()
+    local GK, _, Sent = boardSights()
+    for p = 1, 7 do
+        for i = 1, 3 do
+            W.hearBoard(nameOf("Peer", p), order(GK, { id = i, name = nameOf("Orc", (p - 1) * 3 + i) }))
+        end
+    end
+    W.advance(31)
+    W.boardSent = {}
+    for i = 1, 21 do GK.PublicSighted(nameOf("Orc", i)) end
+    W.advance(300)
+    eq(#Sent("S"), 20)
+    W.advance(3600)
+    GK.PublicSighted(nameOf("Orc", 21))
+    W.advance(5)
+    eq(#Sent("S"), 21, "an hour on")
+end, {
+    { "an hour's", "    if #reports >= REPORTS_AN_HOUR then return end", "", PO },
 })
 
 controlled("public orders: our killing blow claims every open order on them but our own, 3 an hour", function()

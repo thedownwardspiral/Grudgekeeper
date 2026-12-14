@@ -342,14 +342,46 @@ end
 
 --- The public board's own target near (rule 7.5: "the public row goes on the Public page, off by default"), with the
 --- guild row's sound (the design's "using the same sound"). Locked, grey and Off while the board is off.
+-- Its help, "Uses your kill order warning sound, at most once every 10 minutes per player.", went for Report targets
+-- I see (2026-12-14): the page holds 430 and was at 396.
 local function PublicNearRow()
-    local row = WarnRow("alertPublicNear", "A public kill order target is near", nil,
-        "Uses your kill order warning sound, at most once every 10 minutes per player.")
+    local row = WarnRow("alertPublicNear", "A public kill order target is near")
     row.parts[1].x = 330                 -- no sound column here, and the label is longer than Warnings' longest
     local cell = row.parts[1].cell
     function cell.enabled() return GK.db.publicBoard == true end
     cell.lockedWords = "Off"
     return row
+end
+
+--- A target on your own public order, or on one you added gold to, seen by a player on your side (rule 7.6): beside the
+--- guild's target near on Warnings, as the Public page had no room. A line on screen, no sound: they are not near you.
+--- Locked, grey and Off while the board is off.
+local function PublicSeenRow()
+    local row = WarnRow("alertPublicSeen", "My public target is seen", nil,
+        "For your public kill orders and those you added gold to. Shows the zone, with no sound.")
+    local cell = row.parts[1].cell
+    cell.enabled = function() return GK.db.publicBoard == true end      -- as the near row's (PublicNearRow)
+    cell.lockedWords = "Off"
+    return row
+end
+
+--- Report targets I see (rule 7.6): on with the board, with a box to turn it off ("På sammen med boardet, med egen
+--- avkrysning", the owner's pick, 2026-12-14). Nil is on, as it starts. Locked while the board is off, and while What
+--- you share is Nothing, which turns the board off too.
+local function PublicReportRow()
+    local check = Shared({ kind = "check", key = "publicReport", label = "Report targets I see",
+        help = "Shows your faction where you saw a public kill order target.",
+        get = function() return GK.db.publicReport ~= false end,
+        set = function(on)
+            if on then GK.db.publicReport = nil else GK.db.publicReport = false end
+            GK.Changed()
+        end })
+    function check.enabled() return GK.db.publicBoard == true and GK.Mode() ~= "private" end
+    function check.why()
+        if GK.Mode() == "private" then return "Locked while What you share is set to Nothing." end
+        return "Turn on Public board first."
+    end
+    return check
 end
 
 -- How tall each kind of row is on the page, which holds PAGE_ROOM under its heading (the window, below):
@@ -415,6 +447,7 @@ function GK.SettingsChapters()
                 GK.Changed()
             end),
             "This sound also plays for your Death Note and tracked guilds."),
+        PublicSeenRow(),
         WarnRow("watchNearby", "A Shame player is near"),
         WarnRow("watchGroup", "A Shame player joins my group",
             SoundCell("shame", function() return GK.ShameSoundKey() end, function(value)
@@ -515,10 +548,11 @@ function GK.SettingsChapters()
                   GK.Changed()
               end }),
             Fact("Status", BoardSays),
+            PublicReportRow(),
             PublicNearRow(),
             HiddenRow(),
             RulesRow(),
-            Ruled(),
+            -- the rule over the notes went for Report targets I see, as the near row's help did (2026-12-14)
             -- "mye tekst som ikke gir mening? ... dårlig skrevet" (the owner, 2026-12-01): what goes out, then how
             -- the claims you won't pay too, since 2026-12-01 (rule 4.6): what goes out has to be all of it. So the level
             -- every message carries (rule 5.3) and the class on the leaderboard's row are named too (2026-12-02). A note
@@ -528,8 +562,9 @@ function GK.SettingsChapters()
             -- the two lines (the width test said 1159 of 1100)
             Note("Others see your name, level and class with your public orders, the gold you add, "
                 .. "your claims, payments you refuse or never got, and this week's score."),
-            Note("Never your location or your notes. It uses a hidden chat channel, joined only while "
-                .. "this is on. Setting What you share to Nothing turns it off too."),
+            -- your location since 2026-12-14, with Report targets I see (rule 7.6)
+            Note("Never your notes, and your location only with Report targets I see. It uses a hidden chat "
+                .. "channel, joined only while this is on. What you share: Nothing turns it off too."),
           } },
         -- In the game's eight boxes are three pages (2026-11-24): "sidebar items under general burde ha bedre navn. i
         -- hvert fall 'in the game'" (the owner). The right-click menu has a box a line.
@@ -539,7 +574,7 @@ function GK.SettingsChapters()
             Check("tooltip", "Line on enemy tooltips", "Only for enemies you have a history with."),
             Check("plateMarks", "Seal over kill order targets", "Also an eye over players in your Death Note. Needs enemy nameplates."),
             Check("plateNotes", "Mark over Shame and Kudos players", "Shows a medal for each tag. Kudos medals show only out of combat."),
-            Check("mapPins", "Last seen on the map", "Shows where a guildmate spotted a target, for 15 minutes."),
+            Check("mapPins", "Last seen on the map", "Shows where a guildmate or the public board spotted a target, for 15 minutes."),
           } },
         { group = "GENERAL", name = "Right-click menu", title = "Right-click menu",
           intro = "Grudgekeeper's options in the menu when you right-click a player.",
