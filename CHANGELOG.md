@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Tags.** When you add a note, the tag list now shows only the preset tags and tags you wrote yourself. Your guildmates' own tags still show on their notes.
+
 ## 1.17.2
 
 - **Right-click menu.** Grudgekeeper no longer adds anything to the menu on your own portrait.

@@ -382,23 +382,6 @@ test("a note keeps its list (N field 12); an older client's goes by its preset t
     eq(GK.Person(GANK).notes[ME][n.id].list, "kudos")
 end)
 
-test("known tags are the presets and then the custom ones in use on that list", function()
-    local GK = boot()
-    local tags = GK.KnownTags("watch")
-    eq(tags[1], "Ninja looter")
-    eq(#tags, #GK.TAGS.watch)
-    W.receive(GK, KARI, msg("N", 1, GANK, 1, B, "", "Bad at tanks", "", "", "", "x"))
-    W.receive(GK, KARI, msg("L", 1, GANK, "watch", B))
-    W.receive(GK, EDVARD, msg("N", 1, NICE, 1, B, "", "Zen", "", "", "", "x"))
-    W.receive(GK, EDVARD, msg("L", 1, NICE, "kudos", B))
-    tags = GK.KnownTags("watch")
-    eq(tags[#tags], "Bad at tanks")
-    eq(#tags, #GK.TAGS.watch + 1)
-    assert(has(GK.KnownTags("kudos"), "Zen"))
-    assert(not has(GK.KnownTags("kudos"), "Bad at tanks"))
-    eq(#GK.KnownTags("kos"), 0)
-end)
-
 test("a note I write can put the player on a list, and I can delete only my own", function()
     local GK = boot()
     local n = GK.AddNote(GANK, "took my gold", "Scammer", "watch", { c = "ROGUE", l = 60 })
@@ -6809,6 +6792,36 @@ test("public: the sum is FNV-1a of the salt and the text, bytes as they are", fu
     eq(GK.PublicSum("Z;1"), "aec66baf")
     eq(GK.PublicSum(msg("W", 1, 7, 2, POLSE, "ROGUE", "Human", 2, 40, 500000, 0, "o", "", "g", "A", 40)), "a937fcbb")
 end)
+
+-- The owner, 2026-12-14: "tror ikke egne tags skal være tilgjengelig for guilden kanskje?", then "Yes, only mine".
+controlled("known tags: the presets, then my own custom tags on that list; a guildmate's are not offered", function()
+    local GK = boot()
+    local tags = GK.KnownTags("watch")
+    eq(tags[1], "Ninja looter")
+    eq(#tags, #GK.TAGS.watch)
+    -- a guildmate's own tag, on a player they put on Shame: on their note, not on my sheet
+    W.receive(GK, KARI, msg("N", 1, GANK, 1, B, "", "Bad at tanks", "", "", "", "x"))
+    W.receive(GK, KARI, msg("L", 1, GANK, "watch", B))
+    eq(#GK.KnownTags("watch"), #GK.TAGS.watch)
+    W.receive(GK, EDVARD, msg("N", 1, NICE, 1, B, "", "Zen", "", "", "", "x"))
+    W.receive(GK, EDVARD, msg("L", 1, NICE, "kudos", B))
+    eq(#GK.KnownTags("kudos"), #GK.TAGS.kudos)
+    -- mine, on the list I wrote it for and no other
+    local n = GK.AddNote(GANK, "slow", "Slowpoke", "watch")
+    tags = GK.KnownTags("watch")
+    eq(tags[#tags], "Slowpoke")
+    eq(#tags, #GK.TAGS.watch + 1)
+    assert(not has(GK.KnownTags("kudos"), "Slowpoke"))
+    GK.AddNote(NICE, "calm", "Calm", "kudos")
+    assert(has(GK.KnownTags("kudos"), "Calm"))
+    assert(not has(GK.KnownTags("kudos"), "Zen"))
+    eq(#GK.KnownTags("kos"), 0)
+    -- and gone with my note
+    GK.DeleteNote(GANK, n.id)
+    eq(#GK.KnownTags("watch"), #GK.TAGS.watch)
+end, {
+    { "only mine", "if author == me and AuthorOn", "if AuthorOn", "Core/Notes.lua" },
+})
 
 controlled("public: off until it is turned on; then in the channel, and out again when turned off", function()
     local GK = boot()

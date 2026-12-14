@@ -629,18 +629,20 @@ function GK.ListsOf(key)
     return lists
 end
 
---- The tags to offer for a list: the presets, then every other tag in use on a live note by someone
---- who has that list, A to Z.
+--- The tags to offer for a list: the presets, then every other tag I have on a live note on that list, A to Z.
+--- Only mine: a guildmate's own tag stays on their note, and is not offered to the guild (the owner, 2026-12-14:
+--- "tror ikke egne tags skal være tilgjengelig for guilden kanskje? idk.. ble litt rart her nå", then "Yes, only
+--- mine"). Until then every guildmate's was, and the first five A to Z filled the sheet.
 function GK.KnownTags(list)
     local tags, seen = {}, {}
     for _, tag in ipairs(GK.TAGS[list] or NONE) do
         seen[tag] = true
         tags[#tags + 1] = tag
     end
-    local extra = {}
+    local extra, me = {}, LIB.Me()
     for _, p in pairs(Tables().people) do
         for author, byId in pairs(p.notes) do
-            if AuthorOn(p, author, list) then
+            if author == me and AuthorOn(p, author, list) then
                 for _, n in pairs(byId) do
                     if n.tag and not n.del and not seen[n.tag] and NoteList(p, author, n) == list then
                         seen[n.tag] = true
