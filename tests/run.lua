@@ -8632,6 +8632,14 @@ controlled("public orders: a sighting of an order's target - ours goes out from 
     W.advance(5)
     eq(#Sent("S"), 1, "unticked")
     GK.db.publicReport = nil
+    -- where we stand is our location: not with What you share at Everything but my location, nor at Nothing
+    for _, mode in ipairs({ "streamer", "private" }) do
+        GK.db.mode = mode
+        GK.PublicSighted(GANK)
+        W.advance(5)
+        eq(#Sent("S"), 1, mode)
+    end
+    GK.db.mode = "normal"
     GK.PublicSighted(GANK)
     W.advance(5)
     eq(#Sent("S"), 2, "five minutes on, ticked: again")
@@ -8680,6 +8688,7 @@ end, {
     { "five minutes", "    if lastSeenAt[key] and now - lastSeenAt[key] < REPORT_GAP then return end", "", PO },
     { "a map we know", "    m = ok and KnownMap(m)", "    m = ok and m", PO },
     { "unticked", 'GK.db.publicReport == false or ', "", PO },
+    { "where I am", '    if not GK.SharesPlace() then return end\n', "", PO },
     { "kept", "            o.seen = { by = by, m = m, x = x, y = y, t = now }", "", PO },
     { "a map we know, heard", "f[3], KnownMap(f[4]), Int(f[5], 0, 1000)", "f[3], Int(f[4], 1, 1e6), Int(f[5], 0, 1000)", PO },
     { "not from the target", "    if not target or target == who then return end", "    if not target then return end", PO },

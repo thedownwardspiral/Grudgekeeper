@@ -209,7 +209,8 @@ to this file.
     heard, and at most 20 of a client's own an hour, so its own orders still go out (8.3). A client reads one only about
     a target with an open order, never from the target, and takes it as now. It shows on the order's row in place of
     where the target struck, on its card as Last seen with who saw it, and as a pin on the map for 15 minutes beside the
-    guild's. Settings, Public: Report targets I see, on with the board, turns off what you send. Settings, Warnings:
+    guild's. Settings, Public: Report targets I see, on with the board, turns off what you send; What you share at
+    anything but Everything sends none, as it sends no zone to the guild. Settings, Warnings:
     My public target is seen, off by default, puts a line on screen with no sound, for your own orders and those you
     put gold on, at most once in 10 minutes for each target. A false sighting can send hunters the wrong way: the card
     says who saw them, and Hide this player drops them. **Picked** (the owner, 2026-12-14: "hvis vi har public disabled
