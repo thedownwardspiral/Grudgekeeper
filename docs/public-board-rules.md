@@ -15,13 +15,14 @@ to this file.
     Off", that opens it. **Picked**
 1.3 With the switch on, you are on the public leaderboard. Mode Private and "What you share: Nothing" keep you off
     everything public. **Picked**
-1.4 Only six things go on the public channel:
+1.4 Only seven things go on the public channel:
     - an order;
     - a pledge of gold;
     - a claim or a witness;
     - a claim you won't pay, or its taking back (rule 4.6, since 2026-12-01);
     - that you were not paid on an order you claimed, or its taking back (rule 4.7, since 2026-12-02);
-    - your own score this week.
+    - your own score this week;
+    - where you saw an order's target, as the spot you stood on (rule 7.6, since 2026-12-14).
 1.5 Never public:
     - kills, deaths and assists one by one;
     - rank-ups, streaks, sprees and revenge;
@@ -29,11 +30,13 @@ to this file.
     - the guild's leaderboard and all-time scores;
     - Versus and the Death Note;
     - Karma (Shame and Kudos);
-    - sightings and zones, but the zone where an order's target struck (rule 2.10);
+    - sightings and zones, but the zone where an order's target struck (rule 2.10) and where an order's target was seen
+      (rule 7.6);
     - helpers and payments;
     - automatic orders from a death, and guild orders.
 1.6 Nothing public pops up. A stranger's order or row never brings a letter, toast, sound or chat line. Only those
-    who put gold on an order get a card, and only about the claim on it.
+    who put gold on an order get a card, and only about the claim on it. A sighting of a target warns only its poster
+    and backers, and only those who turned it on (7.6).
 1.7 Grudgekeeper never moves gold by itself.
 
 ## 2. Posting a kill order
@@ -199,6 +202,20 @@ to this file.
     poster you hid, or for a target the guild's order or your Death Note already warns about.
     (10) **Picked** (the owner, 2026-12-01); built in #47. Daniel agrees, and asks that the guild's and the public warning
     look different at a glance: design open.
+7.6 Sightings. Anyone with the board on who sees the target of an open order, on a nameplate, as their target or under
+    the mouse, says where they stand, whatever their level: an addon can't read where an enemy stands, and a nameplate
+    shows only within a few dozen yards. The spot is a map id from LibForever's list and x, y on it, never text; no spot,
+    or a map the list doesn't hold (a dungeon), and nothing goes. One sighting of a target in 5 minutes, sent or
+    heard, and at most 20 of a client's own an hour, so its own orders still go out (8.3). A client reads one only about
+    a target with an open order, never from the target, and takes it as now. It shows on the order's row in place of
+    where the target struck, on its card as Last seen with who saw it, and as a pin on the map for 15 minutes beside the
+    guild's. Settings, Public: Report targets I see, on with the board, turns off what you send. Settings, Warnings:
+    My public target is seen, off by default, puts a line on screen with no sound, for your own orders and those you
+    put gold on, at most once in 10 minutes for each target. A false sighting can send hunters the wrong way: the card
+    says who saw them, and Hide this player drops them. **Picked** (the owner, 2026-12-14: "hvis vi har public disabled
+    ahdde det fortsatt vært nice å kunne broadcaste om du ser noen som er på lista. og om du har public på kan du få
+    varsel om hvor de er", then "Ja, bygg det" on: only with the board on, a warning for your own and backed orders, and
+    reporting on with the board). Not checked in the game: whether a nameplate shows from a flight path.
 
 ## 8. The channel, and sending
 

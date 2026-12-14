@@ -1,6 +1,7 @@
 -- Grudgekeeper - the public board's orders (#20, part of #13): what goes over the board's channel (Core/Public.lua) and
 -- what a receiver believes of it. The rules are numbered in docs/public-board-rules.md.
--- Five messages, each about the sender's own things, nothing relayed and no ask and answer (rules 5.1, 8.5):
+-- Six messages, each about the sender's own things or what they see, nothing relayed and no ask and answer (rules 5.1,
+-- 8.5):
 --   W;1;id;rev;name;class;raceFile;sex;level;reward;expires;state;hunter;why;side;mylevel;paid;map;ago
 --        my public order as it stands. state: o open, c claimed (hunter: by whom), p paid, x withdrawn, e expired;
 --        why: c camping, g ganking, k killed me; side: A or H; rev: my counter, the higher wins; paid (since 1.17.2):
@@ -14,6 +15,8 @@
 --        someone with gold on it, and read only from one, so a dispute shows on both (rule 4.6, since 2026-12-01)
 --   N;1;poster;id;on;mylevel       I was not paid on that order (on 1), or take it back (on 0): said only by its hunter,
 --        a day after the claim at the soonest, and counted on the poster's record (rule 4.7, since 2026-12-02)
+--   S;1;name;map;x;y;mylevel       I see this player, the target of an open order, and I stand here: a map id from
+--        LibForever's list and x, y in thousandths of it (rule 7.6, since 2026-12-14; Sightings, below)
 -- Public.lua puts the sum on the end and checks it, and hands over every field cleaned. New fields go on the end.
 -- Not here yet: the seal, proofs and witnesses (choices 12 and 13, agreed, for 1.17; check (h) holds for a
 -- player's own GUID across days, 2026-12-02); the honor award beside a claim (rule 3.1, which waits on check (k):
@@ -323,14 +326,19 @@ local function KnownMap(v)
     return id and type(LIB.Maps) == "table" and LIB.Maps[id] ~= nil and id or nil
 end
 
---- The zone an order's target killed its poster or a guildmate in, by this client's name for it; nil when the order
---- doesn't say (rule 2.10).
-function GK.PublicPlace(o)
-    local id = type(o) == "table" and o.map
+--- A map id by this client's name for it, or nil.
+local function MapName(id)
     if not (id and C_Map and C_Map.GetMapInfo) then return nil end
     local ok, m = pcall(C_Map.GetMapInfo, id)
     local name = ok and type(m) == "table" and m.name
     return type(name) == "string" and name ~= "" and GK.Clean(name, 40) or nil
+end
+GK.PublicMapName = MapName
+
+--- The zone an order's target killed its poster or a guildmate in, by this client's name for it; nil when the order
+--- doesn't say (rule 2.10).
+function GK.PublicPlace(o)
+    return type(o) == "table" and MapName(o.map) or nil
 end
 
 local function OpenOf(s, poster)
@@ -785,7 +793,129 @@ local function OnNotPaid(who, f)
     o.notPaid = on == 1 and time() or nil
 end
 
+-- ---------------------------------------------------------------------------
+-- Sightings (rule 7.6)
+-- ---------------------------------------------------------------------------
+-- Where an open order's target was seen: "om du har public på kan du få varsel om hvor de er. enig? så kan kill list
+-- targets trackes litt ekstra ? ikke alle som kan drepe dem ikke sant, så kanskje bare løpt forbi, flydd forbi osv"
+-- (the owner, 2026-12-14). Anyone with the board on who sees one says so, whatever their level, unless they untick
+-- Report targets I see. Our own spot, as the guild's sighting has it (Sightings.lua, Spotted): an addon can't read where
+-- an enemy stands, and a nameplate shows only within a few dozen yards. Only a map in LibForever's list goes out or is
+-- kept, as for rule 2.10. One sighting of a target in REPORT_GAP, ours or heard, and at most REPORTS_AN_HOUR of ours, well
+-- under the 50 an hour a client says (rule 8.3), so its own orders still go out. Never said again. Kept on the open order
+-- as a guild order keeps its own (o.seen: by, m, x, y, t), so the row, the card and the map show it, and only about a
+-- target with an open order: at most the board's open orders. lastSeenAt and warnedAt hold only such targets.
+local REPORT_GAP = 5 * 60
+local REPORTS_AN_HOUR = 20
+local SEEN_WARN_GAP = 10 * 60            -- rule 7.5's ten minutes, for the "seen in" line
+local TARGETS_FOR = 30                   -- the open orders' targets are looked up again at most this often (GetTime)
+local reports = {}                       -- time() of our own sightings in the last hour, the oldest first
+local lastSeenAt, warnedAt = {}, {}      -- [target] = time() of the last sighting of them, ours or heard; of our line
+local targets, targetsAt = {}, nil
+
+--- The targets of the open orders on our board, as a set. Looked up at most every TARGETS_FOR seconds: GK.See asks at
+--- every look at every enemy, and an order heard a moment ago can wait that long for its first sighting.
+local function OpenTargets()
+    local now = GetTime()
+    if targetsAt and now - targetsAt < TARGETS_FOR then return targets end
+    targets, targetsAt = {}, now
+    local s = Store()
+    if s then
+        for _, o in pairs(s.orders) do
+            if o.state == "o" then targets[o.n] = true end
+        end
+    end
+    -- what we hold of targets whose orders have gone
+    for _, t in ipairs({ lastSeenAt, warnedAt }) do
+        for key in pairs(t) do
+            if not targets[key] then t[key] = nil end
+        end
+    end
+    return targets
+end
+
+--- A sighting goes on every open order on the target. True when one took it.
+local function Seen(target, by, m, x, y, now)
+    local s = Store()
+    if not s then return false end
+    local took = false
+    for _, o in pairs(s.orders) do
+        if o.n == target and o.state == "o" then
+            o.seen = { by = by, m = m, x = x, y = y, t = now }
+            took = true
+        end
+    end
+    return took
+end
+
+--- A target on our own order, or on one we put gold on, seen by someone else: a line on screen, at most once in ten
+--- minutes for each target, from its row on Settings, Public (off to begin with). Not for a target whose orders we hid
+--- (rule 5.7).
+local function SeenWarning(target, m, now)
+    if GK.WarnStyle("alertPublicSeen") == "off" then return end
+    if GK.PublicHiddenOn and GK.PublicHiddenOn(target) then return end
+    if warnedAt[target] and now - warnedAt[target] < SEEN_WARN_GAP then return end
+    local me, ours = Me(), false
+    for _, o in ipairs(GK.PublicOrdersOn(target)) do
+        if o.poster == me or (o.pot and o.pot[me] ~= nil) then
+            ours = true
+            break
+        end
+    end
+    if not ours then return end
+    warnedAt[target] = now
+    GK.WarnAs("alertPublicSeen", ("Public kill order: %s seen in %s"):format(GK.Show(target), MapName(m) or "the world"),
+        false)
+end
+
+--- We see a player (Sightings.lua, GK.See, at every look): one with an open order on them goes out, with where we stand.
+--- Not while the board is off or Report targets I see is unticked, not a target whose orders we hid (rule 5.7) or whose
+--- every poster we hid (rule 5.5), and not without a spot on a map we know.
+function GK.PublicSighted(key)
+    if not key or not GK.db or GK.db.publicReport == false or not (GK.PublicActive and GK.PublicActive()) then return end
+    if not OpenTargets()[key] then return end
+    local now = time()
+    if lastSeenAt[key] and now - lastSeenAt[key] < REPORT_GAP then return end
+    if GK.PublicHiddenOn and GK.PublicHiddenOn(key) then return end
+    local open = false
+    for _, o in ipairs(GK.PublicOrdersOn(key)) do
+        if not (GK.PublicHidden and GK.PublicHidden(o.poster)) then
+            open = true
+            break
+        end
+    end
+    if not open then return end
+    while reports[1] and now - reports[1] >= 3600 do table.remove(reports, 1) end
+    if #reports >= REPORTS_AN_HOUR then return end
+    local ok, m, x, y = pcall(LIB.MyPosition)
+    m = ok and KnownMap(m)
+    if not (m and type(x) == "number" and type(y) == "number") then return end
+    x, y = math.floor(x * 1000 + 0.5), math.floor(y * 1000 + 0.5)
+    if x < 0 or x > 1000 or y < 0 or y > 1000 then return end
+    if not GK.PublicSend(Msg("S", PROTO, key, m, x, y, MyLevel()), "S#" .. key) then return end
+    reports[#reports + 1] = now
+    lastSeenAt[key] = now
+    Seen(key, Me(), m, x, y, now)
+    GK.Changed()
+end
+
+--- S: where someone sees an order's target. Read only about a target with an open order on our board, never from the
+--- target themselves, and taken as now: a sighting is no older than the message (rule 8.3 sends it at once).
+local function OnSighting(who, f)
+    if Int(f[2], PROTO, PROTO) == nil then return end
+    local name, m, x, y = f[3], KnownMap(f[4]), Int(f[5], 0, 1000), Int(f[6], 0, 1000)
+    if not (LooksLikeName(name) and m and x and y) then return end
+    local target = GK.KeyOf(name)
+    if not target or target == who then return end
+    local now = time()
+    if not Seen(target, who, m, x, y, now) then return end
+    lastSeenAt[target] = now
+    GK.Changed()
+    SeenWarning(target, m, now)
+end
+
 GK.OnPublic("W", OnOrder)
+GK.OnPublic("S", OnSighting)
 GK.OnPublic("G", OnPledge)
 GK.OnPublic("K", OnClaim)
 GK.OnPublic("D", OnDispute)

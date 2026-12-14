@@ -1,6 +1,7 @@
 -- Grudgekeeper - where the targets of open kill orders were last seen, on the world map and the zone
 -- map: the red seal from their nameplates, put where whoever saw them was standing at the time. A
--- nameplate shows only within a few dozen yards, so that is near enough to start looking.
+-- nameplate shows only within a few dozen yards, so that is near enough to start looking. A public order's target
+-- has one too while the board is on, where a player on our side saw them (rule 7.6, since 2026-12-14).
 -- Blizzard's map is built for this: data providers are called by the map, and pins come from its own
 -- pool. The same way Campfire draws its dots (Campfire/MapPins.lua), including the one trap: the map
 -- calls CheckMouseButtonPassthrough on every pin, which uses a call that is protected for addons in
@@ -27,6 +28,21 @@ function GK.MapPinData(now)
         if o.state == "o" and s and s.m and s.x and s.y and now - (s.t or 0) <= PIN_FOR
             and (not GK.OrderLoud or GK.OrderLoud(o)) then
             list[#list + 1] = { o = o, m = s.m, x = s.x / 1000, y = s.y / 1000 }
+        end
+    end
+    -- A public order's target, where a player on our side saw them (rule 7.6), while the board is on: the same seal, and
+    -- its tooltip says it is the public board's. Not one the public board doesn't list: an order whose poster we hid
+    -- (rule 5.5), or on a target whose orders we hid (rule 5.7), but our own.
+    if GK.PublicActive and GK.PublicActive() and GK.PublicOrders then
+        local me = LIB.Me()
+        for _, o in ipairs(GK.PublicOrders()) do
+            local s = o.seen
+            if o.state == "o" and (o.expires or 0) > now and type(s) == "table" and s.m and s.x and s.y
+                and type(s.t) == "number" and now - s.t <= PIN_FOR
+                and not (GK.PublicHidden and GK.PublicHidden(o.poster))
+                and not (o.poster ~= me and GK.PublicHiddenOn and GK.PublicHiddenOn(o.n)) then
+                list[#list + 1] = { o = o, m = s.m, x = s.x / 1000, y = s.y / 1000, public = true }
+            end
         end
     end
     -- the freshest first, so the cap drops the oldest sightings
@@ -64,8 +80,8 @@ function GrudgekeeperMapPinMixin:OnLoad()
     if self.SetScalingLimits then pcall(self.SetScalingLimits, self, 1, 1, 1) end
 end
 
-function GrudgekeeperMapPinMixin:Setup(o)
-    self.order = o
+function GrudgekeeperMapPinMixin:Setup(o, public)
+    self.order, self.public = o, public
     self:SetSize(SIZE, SIZE)
 end
 
@@ -82,9 +98,11 @@ function GrudgekeeperMapPinMixin:OnMouseEnter()
         local by = LIB.IsMyStoredName(s.by) and "you" or GK.Show(s.by)
         GameTooltip:AddLine(("Seen here by %s, %s"):format(by, GK.Ago(s.t)), 0.9, 0.8, 0.6)
     end
-    local pot = GK.Pot(o)
-    GameTooltip:AddLine(pot > 0 and ("Bounty " .. GK.MoneyText(pot)) or "A kill order, no bounty", 1, 0.82, 0)
-    GameTooltip:AddLine("Click: wanted poster", 0.8, 0.8, 0.8)
+    local pot = self.public and GK.PublicPot(o) or GK.Pot(o)
+    local kind = self.public and "A public kill order" or "A kill order"
+    GameTooltip:AddLine(pot > 0 and ("Bounty " .. GK.MoneyText(pot)) or (kind .. ", no bounty"), 1, 0.82, 0)
+    if self.public and pot > 0 then GameTooltip:AddLine("Public kill order", 0.9, 0.8, 0.6) end
+    GameTooltip:AddLine(self.public and "Click: the order's card" or "Click: wanted poster", 0.8, 0.8, 0.8)
     GameTooltip:AddLine("Right-click: Grudgekeeper settings", 0.8, 0.8, 0.8)
     GameTooltip:Show()
 end
@@ -96,7 +114,12 @@ end
 
 local function Poster(pin)
     local o = pin.order
-    if o then GK.ShowPoster({ key = o.n, guid = o.guid, c = o.c, r = o.r, l = o.l }) end
+    if not o then return end
+    if pin.public then
+        if GK.OpenPublicOrder then GK.OpenPublicOrder(o.poster, o.id) end
+    else
+        GK.ShowPoster({ key = o.n, guid = o.guid, c = o.c, r = o.r, l = o.l })
+    end
 end
 
 --- Right-click: our settings on the page with "Last seen on the map", its row lit. The map hands us the right
@@ -137,7 +160,7 @@ local function NewProvider()
             local x, y = PositionOnMap(d.m, d.x, d.y, mapID)
             if x then
                 local pin = map:AcquirePin(TEMPLATE)
-                pin:Setup(d.o)
+                pin:Setup(d.o, d.public)
                 pin:SetPosition(x, y)
                 drawn = drawn + 1
                 if drawn >= MAX_PINS then break end
