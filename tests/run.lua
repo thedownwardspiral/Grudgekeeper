@@ -7326,6 +7326,11 @@ local function order(GK, t)
     local o = { id = 1, rev = 1, name = GANK, c = "ROGUE", rf = "Orc", sx = 2, l = 40, reward = 200000,
         expires = time() + 47 * 3600, state = "o", hunter = "", why = "g", side = "A", ml = 50 }
     for k, v in pairs(t or {}) do o[k] = v end
+    -- where and when (rule 2.10) on the end only when a case gives them, paid's place left empty for them
+    if o.map or o.ago then
+        return signed(GK, "W", 1, o.id, o.rev, o.name, o.c, o.rf, o.sx, o.l, o.reward, o.expires, o.state, o.hunter,
+            o.why, o.side, o.ml, o.paid or "", o.map or "", o.ago or "")
+    end
     -- paid (1.17.2) on the end only when a case gives one, as a client from before it never sends it
     if o.paid then
         return signed(GK, "W", 1, o.id, o.rev, o.name, o.c, o.rf, o.sx, o.l, o.reward, o.expires, o.state, o.hunter,
@@ -7896,6 +7901,7 @@ controlled("public orders: ours - a claimed order said again for a week with how
     local function Foe(key) GK.char.foes[key] = { k = 0, d = 1, hits = {}, last = time(), lastDeath = time() - 60 } end
     Foe(GANK)
     local o = assert(GK.PublicPost({ key = GANK, rf = "Orc", l = 52 }, 200000, "c"))
+    o.at = nil              -- one of ours from before orders said when (rule 2.10): paid alone on the end, as 1.17.2 said it
     W.hearBoard(EDVARD, signed(GK, "K", 1, ME, o.id, 45))
     eq(o.state, "c")
     assert(o.owed, "we owe Edvard our reward")
@@ -7946,7 +7952,7 @@ end, {
       "        elseif false", PO },
     { "the week", "            and now - (o.closedAt or now) < KEEP_CLOSED then\n            -- our claimed order with gold",
       "            then\n            -- our claimed order with gold", PO },
-    { "how said", '    if o.paidBy then text = text .. ";" .. o.paidBy end\n', "", PO },
+    { "how said", '    elseif o.paidBy then\n        text = text .. ";" .. o.paidBy\n', "", PO },
     { "gold after a mark", '    if d.paid and not (how == "s" and d.by == "m") then return false end', "    if d.paid then return false end", PO },
     { "ours held", "    local unsent = not debt and Unpaid(me, now)\n    if debt or unsent then return false, DebtWhy(debt, unsent) end\n"
       .. "    -- refused too much of what we owed this past week (rule 4.8): no new orders",
@@ -8390,8 +8396,9 @@ controlled("public orders: ours - only on one who killed us or the guild lately,
     local o = assert(GK.PublicPost(t, 200000, "c"))
     W.advance(3)
     local sent = W.boardSent[#W.boardSent].text
-    eq(sent, msg("W", 1, o.id, 1, GANK, "ROGUE", "Orc", 2, 52, 200000, o.expires, "o", "", "c", "A", 60) .. ";"
-        .. GK.PublicSum(msg("W", 1, o.id, 1, GANK, "ROGUE", "Orc", 2, 52, 200000, o.expires, "o", "", "c", "A", 60)))
+    -- with no paid, no zone (the grudge holds only the time), and the hour before the post they killed us (rule 2.10)
+    eq(sent, msg("W", 1, o.id, 1, GANK, "ROGUE", "Orc", 2, 52, 200000, o.expires, "o", "", "c", "A", 60, "", "", 60) .. ";"
+        .. GK.PublicSum(msg("W", 1, o.id, 1, GANK, "ROGUE", "Orc", 2, 52, 200000, o.expires, "o", "", "c", "A", 60, "", "", 60)))
     eq(o.expires, time() - 3 + 7 * 86400, "a week (#71)")
     eq(select(2, GK.PublicCanPost(t)), "You have one on them already.")
     eq(GK.PublicPost({ key = "Other Orc" }, 600000, "c"), nil, "over 50g, or not a grudge")
@@ -8405,24 +8412,27 @@ controlled("public orders: ours - only on one who killed us or the guild lately,
     assert(GK.PublicCanPost({ key = "Guild Killer", rf = "Troll" }), "killed a guildie a minute ago")
 end, {
     { "a grudge", "    if f and (f.lastDeath or 0) >= now - GRUDGE_FOR then return true end", "", PO },
-    { "the guild's", 'if type(e) == "table" and e.kind == "D" and e.n == key', "if false and e.n == key", PO },
+    { "the guild's", 'if type(e) == "table" and e.kind == "D" and e.n == key and (e.t or 0) >= now - GRUDGE_FOR then return true end',
+      "if false then return true end", PO },
     { "48 hours", "local LASTS = 7 * GK.DAY", "local LASTS = 48 * 3600", PO },
 })
 
 -- A week to run since 1.17 (#71; the owner, 2026-12-07: "la oss gå "overkill" og si 1 uke"), 48 hours until then. Fails
 -- with LASTS at 48 hours: a peer's order with nearly a week left was cut to two days. A 1.16.0 client's order still
 -- says 48 hours, so it reads as posted five days before it was: it runs out when it says, and takes no one's place.
-controlled("public orders: a week to run - a peer's kept for it, its row in days, and a 1.16.0 order takes no one's place",
+controlled("public orders: a week to run - a peer's kept for it, its card in days, and a 1.16.0 order takes no one's place",
     function()
     local GK = boardPages((boardOn()))
+    -- how long it runs is on the card since its row says where and when (rule 2.10, 2026-12-14)
+    local function RunsOut(poster, id)
+        for _, l in ipairs(GK.PublicCard(poster, id).lines) do
+            if l:find("^Runs out: ") then return l end
+        end
+    end
     local hourAgo = time() + 7 * 86400 - 3600
     W.hearBoard(KARI, order(GK, { id = 1, name = "Week Orc", expires = hourAgo }))
     eq(held(GK, KARI, 1).expires, hourAgo, "posted an hour ago: six days and 23 hours to run")
-    local row
-    for _, it in ipairs(GK.PublicItems()) do
-        if it.name == "Week Orc" then row = it end
-    end
-    eq(row.sub, "by " .. GK.Show(KARI) .. " - 6d left", "days, not 166 hours")
+    eq(RunsOut(KARI, 1), "Runs out: 6d left", "days, not 166 hours")
     -- a 1.16.0 order on the same player, posted now: it says 48 hours, and Kari's stays
     W.hearBoard(EDVARD, order(GK, { id = 2, name = "Week Orc", expires = time() + 48 * 3600 }))
     eq(#GK.PublicOrdersOn("Week Orc"), 1)
@@ -8430,19 +8440,113 @@ controlled("public orders: a week to run - a peer's kept for it, its row in days
     -- one on someone else is kept, and runs out when it says: two days from now
     W.hearBoard(EDVARD, order(GK, { id = 3, name = "Old Orc", expires = time() + 48 * 3600 }))
     eq(held(GK, EDVARD, 3).expires, time() + 48 * 3600, "runs out on time")
-    for _, it in ipairs(GK.PublicItems()) do
-        if it.name == "Old Orc" then row = it end
-    end
-    eq(row.sub, "by " .. GK.Show(EDVARD) .. " - 2d left")
+    eq(RunsOut(EDVARD, 3), "Runs out: 2d left")
     W.advance(47 * 3600)
-    for _, it in ipairs(GK.PublicItems()) do
-        if it.name == "Old Orc" then row = it end
-    end
-    eq(row.sub, "by " .. GK.Show(EDVARD) .. " - 1h left", "the last two days in hours")
+    eq(RunsOut(EDVARD, 3), "Runs out: 1h left", "the last two days in hours")
 end, {
     { "48 hours", "local LASTS = 7 * GK.DAY", "local LASTS = 48 * 3600", PO },
     { "hours to the end", '    if s < 2 * GK.DAY then return ("%dh left")', '    if false then return ("%dh left")', "UI/PublicBoard.lua" },
     { "a 1.16.0 order first", "        if expires - LASTS < now - TOGETHER then return end\n", "", PO },
+})
+
+-- Rule 2.10 (the owner, 2026-12-14: "public kill orders bør kunne vise hvor encounteren var og litt tydeligere hvor lenge
+-- siden"): an order says where and how long before it went up its target killed us or a guildmate, as a zone's map id and
+-- minutes on the end of its W, and its row and card show them. Fails without it: no place or time went out, the oldest
+-- death was named, a stranger's made-up id or a time past the week was kept, or a later word moved the place.
+controlled("public orders: where and when the target struck - a zone's map id and minutes, on the row and the card",
+    function()
+    local GK = boardPages((boardOn()))
+    GK.AgoShort = function(t) return ("%dm"):format(math.floor((time() - t) / 60)) end   -- Window.lua's, not loaded here
+    GK.Ago = GK.AgoShort
+    local LASTS, now = GK.PUBLIC_LASTS, time()
+    local function LastW(id)
+        for i = #W.boardSent, 1, -1 do
+            local body = W.boardSent[i].text:match("^(.*);%x%x%x%x%x%x%x%x$")
+            if body and body:sub(1, #("W;1;" .. id .. ";")) == "W;1;" .. id .. ";" then return body end
+        end
+    end
+    local function Card(poster, id) return table.concat(GK.PublicCard(poster, id).lines, "|") end
+    local function RowOf(name)
+        for _, it in ipairs(GK.PublicItems()) do
+            if it.name == name then return it end
+        end
+    end
+    -- ours: the newest death to them, of our kill list and the guild's feed, its zone as the map list names it
+    GK.char.foes[GANK] = { k = 0, d = 1, hits = {}, last = now, lastDeath = now - 7200 }
+    table.insert(GK.char.log, 1, { k = "D", t = now - 7200, n = GANK, z = "Stranglethorn Vale" })
+    local feed = GK.Store().feed
+    table.insert(feed, 1, { t = now - 5 * 3600, who = EDVARD, kind = "D", n = GANK, z = "Hillsbrad Foothills" })
+    table.insert(feed, 1, { t = now - 3600, who = EDVARD, kind = "D", n = GANK, z = "Eastern Plaguelands" })
+    local o = assert(GK.PublicPost({ key = GANK, c = "ROGUE", rf = "Orc", sx = 2, l = 52 }, 200000, "g"))
+    W.advance(3)
+    eq(LastW(o.id), msg("W", 1, o.id, 1, GANK, "ROGUE", "Orc", 2, 52, 200000, o.expires, "o", "", "g", "A", 60, "", 1423,
+        60), "Edvard's death an hour ago, the newest, in Eastern Plaguelands")
+    -- claimed and paid with gold: paid, then where and when, each in its own place
+    W.hearBoard(EDVARD, signed(GK, "K", 1, ME, o.id, 45))
+    assert(GK.PublicPaid(o, "s"))
+    W.advance(5)
+    local tail = ";p;" .. EDVARD .. ";g;A;60;s;1423;60"
+    eq(LastW(o.id):sub(-#tail), tail)
+    -- a death in a dungeon, which the map list doesn't hold: when, and no place
+    GK.char.foes["Dungeon Orc"] = { k = 0, d = 1, hits = {}, last = now, lastDeath = now - 600 }
+    table.insert(GK.char.log, 1, { k = "D", t = now - 600, n = "Dungeon Orc", z = "The Deadmines" })
+    local o2 = assert(GK.PublicPost({ key = "Dungeon Orc", rf = "Orc", l = 52 }, 0, "k"))
+    eq(o2.map, nil, "The Deadmines is no zone of the list")
+    eq(o2.at, now - 600)
+    -- gone from both lists, and the grudge still holds it: the grudge's time, and no place
+    GK.char.foes["Grudge Orc"] = { k = 0, d = 1, hits = {}, last = now, lastDeath = now - 1200 }
+    local o3 = assert(GK.PublicPost({ key = "Grudge Orc", rf = "Orc", l = 52 }, 0, "c"))
+    eq(o3.at, now - 1200)
+    eq(o3.map, nil)
+    -- a peer's: a zone of the list and minutes within the week are kept; the row says where and how long ago it
+    -- happened, the card where, when and when it went up
+    local posted = time() - 1800
+    W.hearBoard(KARI, order(GK, { id = 1, name = "Zone Orc", expires = posted + LASTS, map = 1434, ago = 90 }))
+    local z = held(GK, KARI, 1)
+    eq(z.map, 1434)
+    eq(z.at, posted - 90 * 60)
+    eq(GK.PublicPlace(z), "Stranglethorn Vale")
+    eq(RowOf("Zone Orc").sub, "by " .. GK.Show(KARI) .. " - Stranglethorn Vale - 120m")
+    local said = Card(KARI, 1)
+    assert(said:find("Why: Ganking|Where: Stranglethorn Vale|When: 120m|Posted: 30m", 1, true), said)
+    -- not kept: an id the list doesn't hold (a dungeon, or a name), a time past the week or after the post
+    W.hearBoard(KARI, order(GK, { id = 2, name = "Far Orc", map = 9999, ago = 7 * 1440 + 1 }))
+    eq(held(GK, KARI, 2).map, nil, "a dungeon: not a zone of the list")
+    eq(held(GK, KARI, 2).at, nil, "past the week")
+    W.hearBoard(KARI, order(GK, { id = 3, name = "Text Orc", map = "Goldshire", ago = -5 }))
+    eq(held(GK, KARI, 3).map, nil, "a name, not an id")
+    eq(held(GK, KARI, 3).at, nil, "after the post")
+    -- an older client's says neither: the row says when it went up, the card has no Where or When
+    W.hearBoard(EDVARD, order(GK, { id = 1, name = "Old Orc", expires = time() + LASTS - 600 }))
+    eq(RowOf("Old Orc").sub, "by " .. GK.Show(EDVARD) .. " - 10m")
+    said = Card(EDVARD, 1)
+    eq(said:find("Where:", 1, true), nil)
+    eq(said:find("When:", 1, true), nil)
+    assert(said:find("Posted: 10m", 1, true), said)
+    -- said once: the poster's next word moves neither, and an order heard without them takes them
+    W.hearBoard(KARI, order(GK, { id = 1, rev = 2, name = "Zone Orc", expires = posted + LASTS, map = 1423, ago = 5 }))
+    eq(held(GK, KARI, 1).map, 1434, "the place stays")
+    eq(held(GK, KARI, 1).at, posted - 90 * 60, "and the time")
+    W.hearBoard(EDVARD, order(GK, { id = 1, rev = 2, name = "Old Orc", expires = time() + LASTS - 600, map = 1424, ago = 30 }))
+    eq(held(GK, EDVARD, 1).map, 1424, "heard without them, then with them")
+end, {
+    { "said", '        text = text .. ";" .. (o.paidBy or "") .. ";" .. (o.map or "") .. ";" .. (ago or "")',
+      '        text = text .. ";" .. (o.paidBy or "")', PO },
+    { "the newest", "                and e.t > (at or 0) then", "                then", PO },
+    { "the list's names", 'if type(name) == "string" and name ~= "" and (not mapOf[name] or id < mapOf[name]) then mapOf[name] = id end',
+      "if false then mapOf[name] = id end", PO },
+    { "the grudge's time",
+      '    if not at and f and type(f.lastDeath) == "number" and f.lastDeath >= now - GRUDGE_FOR then at = f.lastDeath end', "", PO },
+    { "a zone of the list", '    return id and type(LIB.Maps) == "table" and LIB.Maps[id] ~= nil and id or nil', "    return id", PO },
+    { "within the week", "    local map, ago = KnownMap(f[18]), Int(f[19], 0, MAX_AGO)",
+      "    local map, ago = KnownMap(f[18]), Int(f[19], -1e6, 1e6)", PO },
+    { "said once", "        if not o.map then o.map = map end", "        o.map = map or o.map", PO },
+    { "the row", "            if place then bits[#bits + 1] = place end", "", "UI/PublicBoard.lua" },
+    { "the row's time", "            bits[#bits + 1] = (GK.AgoShort or GK.Ago)(o.at or Posted(o))",
+      "            bits[#bits + 1] = (GK.AgoShort or GK.Ago)(Posted(o))", "UI/PublicBoard.lua" },
+    { "where on the card", '    if place then Say("Where", place) end', "", "UI/PublicBoard.lua" },
+    { "when on the card", '    if o.at then Say("When", GK.Ago(o.at)) end', "", "UI/PublicBoard.lua" },
+    { "posted on the card", '    Say("Posted", GK.Ago(Posted(o)))', "", "UI/PublicBoard.lua" },
 })
 
 controlled("public orders: our killing blow claims every open order on them but our own, 3 an hour", function()

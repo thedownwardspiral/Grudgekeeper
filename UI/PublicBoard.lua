@@ -3,7 +3,7 @@
 -- stranger's row. What is on the board is PublicOrders.lua's and PublicScores.lua's; this file only shows it, and hands
 -- the cards' buttons to them. The rules are numbered in docs/public-board-rules.md.
 -- Nothing here pops up (rule 1.6): a stranger's order is a row, never a letter, toast, sound or chat line, and the
--- board never shows where anyone is.
+-- board never shows where anyone is now - only the zone an order's target struck in, up to a week before (rule 2.10).
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")
 
@@ -25,6 +25,11 @@ local function Left(o)
     if s < 3600 then return ("%dm left"):format(math.max(1, math.floor(s / 60))) end
     if s < 2 * GK.DAY then return ("%dh left"):format(math.floor(s / 3600)) end
     return ("%dd left"):format(math.floor(s / GK.DAY))      -- an order runs a week since #71: "6d left", not "143h left"
+end
+
+--- When an order went up, by its expiry: an order runs PUBLIC_LASTS from its post (PublicOrders.lua).
+local function Posted(o)
+    return (o.expires or time()) - (GK.PUBLIC_LASTS or 0)
 end
 
 local function FirstName(key)
@@ -64,7 +69,7 @@ end
 -- The rows
 -- ---------------------------------------------------------------------------
 --- The Public view of Kill orders: the open orders on our side's board, the biggest pot first, then those claimed in
---- the last day. Each says who posted it, how many put gold on it and how long it runs; the pot on the right.
+--- the last day. Each says who posted it, and where and how long ago its target struck; the pot on the right.
 function GK.PublicItems()
     if not (GK.PublicActive and GK.PublicActive()) then
         return {}, "The public board is off. Turn it on in Settings, Public board."
@@ -90,9 +95,9 @@ function GK.PublicItems()
     table.sort(claimed, function(a, b) return (a.closedAt or 0) > (b.closedAt or 0) end)
     local items = {}
     -- a row as the guild's (Window.lua, OrderRow): what they are after the name, the pot in the game's coins on the
-    -- right, backers only when there are any, and an order with no gold says how long ago it went up where gold would be
+    -- right, and an open order's line says where and how long ago its target struck
     local function Row(o)
-        local pot, n = GK.PublicPot(o), Backers(o)
+        local pot = GK.PublicPot(o)
         local by = "by " .. (o.poster == me and "you" or GK.Show(o.poster))
         local sub
         if o.state ~= "o" then
@@ -101,9 +106,12 @@ function GK.PublicItems()
             if GK.PublicClaimGap and GK.PublicClaimGap(o) then hunter = Red(hunter) end
             sub = ("%s - claimed by %s"):format(by, hunter)
         else
+            -- where and how long ago the target struck, or when it went up for an order that doesn't say (rule 2.10;
+            -- "litt tydeligere hvor lenge siden", the owner, 2026-12-14): the backers and how long it runs are on its card
             local bits = { by }
-            if n > 0 then bits[#bits + 1] = n == 1 and "1 backer" or (n .. " backers") end
-            bits[#bits + 1] = Left(o)
+            local place = GK.PublicPlace and GK.PublicPlace(o)
+            if place then bits[#bits + 1] = place end
+            bits[#bits + 1] = (GK.AgoShort or GK.Ago)(o.at or Posted(o))
             sub = table.concat(bits, " - ")
         end
         local what = GK.Describe(o.l, o.c, o.rf and (RACE[o.rf] or o.rf) or nil):gsub("^Level ", "")
@@ -113,9 +121,6 @@ function GK.PublicItems()
             right = pot > 0 and GK.Coins(pot) or "", ts = o.heard,
             own = (o.poster == me or (o.pot and o.pot[me] ~= nil) or o.hunter == me) or nil,
             select = { kind = "card", key = o.n, make = function() return GK.PublicCard(poster, id) end } }
-        if pot == 0 and o.state == "o" and GK.AgoShort then
-            it.right, it.rightFaded = GK.AgoShort((o.expires or now) - (GK.PUBLIC_LASTS or 0)), true
-        end
         items[#items + 1] = it
     end
     local gold = 0
@@ -248,6 +253,11 @@ function GK.PublicCard(poster, id)
         if refused > 0 then Say("Refused", ("to pay %d of %d this past week"):format(refused, owed)) end
     end
     if o.why and WHY[o.why] then Say("Why", WHY[o.why]) end
+    -- where and when the target struck, as its poster's client saw it, and when the order went up (rule 2.10)
+    local place = GK.PublicPlace and GK.PublicPlace(o)
+    if place then Say("Where", place) end
+    if o.at then Say("When", GK.Ago(o.at)) end
+    Say("Posted", GK.Ago(Posted(o)))
     local pot, n = GK.PublicPot(o), Backers(o)
     local givers = n + ((o.reward or 0) > 0 and 1 or 0)
     Say("Bounty", (pot > 0 and GK.MoneyText(pot) or "none")

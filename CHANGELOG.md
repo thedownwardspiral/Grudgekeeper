@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Where it happened.** Public kill orders now show the zone where the target killed you or a guildmate, and how long ago. The card also shows when the order was posted. Orders from players on an older version show only when they were posted.
+
 ## 1.17.2
 
 - **Right-click menu.** Grudgekeeper no longer adds anything to the menu on your own portrait.
