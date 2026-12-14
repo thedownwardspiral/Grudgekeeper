@@ -29,7 +29,7 @@ to this file.
     - the guild's leaderboard and all-time scores;
     - Versus and the Death Note;
     - Karma (Shame and Kudos);
-    - sightings and zones;
+    - sightings and zones, but the zone where an order's target struck (rule 2.10);
     - helpers and payments;
     - automatic orders from a death, and guild orders.
 1.6 Nothing public pops up. A stranger's order or row never brings a letter, toast, sound or chat line. Only those
@@ -61,6 +61,12 @@ to this file.
     first (#31).
 2.9 Never on a target more than 10 levels below the poster, by the levels the order carries; every receiver drops one
     that breaks it. An unknown level, or "??", doesn't stop an order. **Picked** (the owner, 2026-12-01)
+2.10 An order says where and when its target last killed the poster or a guildmate (rule 2.2): the zone, as its map id,
+    and the minutes before the order went up. Only a zone in LibForever's map list is sent or kept, so no player writes
+    text of their own there, and each client names the zone in its own language. The row shows the zone and how long ago
+    it happened; the card shows Where, When and Posted. A death in a dungeon or battleground has a time and no zone, and
+    an order from an older client shows only when it went up. **Picked** (the owner, 2026-12-14: "public kill orders
+    bør kunne vise hvor encounteren var og litt tydeligere hvor lenge siden")
 
 ## 3. Claims, and what closes an order
 

@@ -1,11 +1,13 @@
 -- Grudgekeeper - the public board's orders (#20, part of #13): what goes over the board's channel (Core/Public.lua) and
 -- what a receiver believes of it. The rules are numbered in docs/public-board-rules.md.
 -- Five messages, each about the sender's own things, nothing relayed and no ask and answer (rules 5.1, 8.5):
---   W;1;id;rev;name;class;raceFile;sex;level;reward;expires;state;hunter;why;side;mylevel;paid
+--   W;1;id;rev;name;class;raceFile;sex;level;reward;expires;state;hunter;why;side;mylevel;paid;map;ago
 --        my public order as it stands. state: o open, c claimed (hunter: by whom), p paid, x withdrawn, e expired;
 --        why: c camping, g ganking, k killed me; side: A or H; rev: my counter, the higher wins; paid (since 1.17.2):
 --        s when my client saw my gold go to the hunter by mail or trade, m when I marked it paid by hand, empty
---        otherwise and from an older client (rule 4.4)
+--        otherwise and from an older client (rule 4.4); map and ago (since 2026-12-14, rule 2.10): where and when the
+--        target last killed me or a guildmate, as the zone's map id and the minutes before the order went up, both
+--        empty when my client doesn't know and from an older client
 --   G;1;poster;id;copper;mylevel   my pledge on that order (0: I take it back)
 --   K;1;poster;id;mylevel          I killed its target, by my own killing blow
 --   D;1;poster;id;hunter;on;mylevel   I won't pay the hunter on that order (on 1), or take it back (on 0): said only by
@@ -63,6 +65,10 @@ local LASTS = 7 * GK.DAY
 GK.PUBLIC_LASTS = LASTS                 -- when an order went up, for its row (PublicBoard.lua)
 local PAUSE = 24 * 3600                 -- rule 2.7: after a claimed kill, nobody posts the target
 local GRUDGE_FOR = 7 * GK.DAY           -- rule 2.2: killed you or your guild this lately
+-- rule 2.10: an order says where and how long before it went up its target killed us or a guildmate ("public kill orders
+-- bør kunne vise hvor encounteren var og litt tydeligere hvor lenge siden", the owner, 2026-12-14). In minutes before the
+-- post, never a time of day, so two clients' clocks don't matter; at most GRUDGE_FOR, as rule 2.2 asks no older death.
+local MAX_AGO = GRUDGE_FOR / 60
 local CLAIMS_PER_HOUR, CLAIMS_PER_DAY = 3, 10   -- rule 3.4
 -- 500 open orders, 60 until orders ran a week (#71; the owner, 2026-12-08: "no limit kanskje"). The owner's board held
 -- 19 open after two days, so about 66 in a week: 60 would have been full, and a new order from anyone else dropped with
@@ -267,6 +273,66 @@ local function KilledUsLately(key, now)
     return false
 end
 
+--- When and where this player last killed you, or one of your guild, in the last 7 days (rule 2.10): the time and the
+--- zone's name as your own client wrote it, the newest of your kill list and the guild's feed. Only the time, when the
+--- death has gone from both lists and the grudge still holds it; nil when none.
+local function LastDeed(key, now)
+    local at, zone
+    for _, e in ipairs(GK.char and GK.char.log or {}) do
+        if type(e) == "table" and e.k == "D" and e.n == key and type(e.t) == "number" and e.t >= now - GRUDGE_FOR then
+            at, zone = e.t, e.z
+            break                                       -- the newest first (GK.AddLog)
+        end
+    end
+    local g = GK.Store()
+    for _, list in ipairs({ g.feed or {}, g.fights or {} }) do
+        for _, e in ipairs(list) do
+            if type(e) == "table" and e.kind == "D" and e.n == key and type(e.t) == "number" and e.t >= now - GRUDGE_FOR
+                and e.t > (at or 0) then
+                at, zone = e.t, e.z
+            end
+        end
+    end
+    local f = GK.char and GK.char.foes and GK.char.foes[key]
+    if not at and f and type(f.lastDeath) == "number" and f.lastDeath >= now - GRUDGE_FOR then at = f.lastDeath end
+    return at, zone
+end
+
+-- A zone goes on the channel as its map id, never as its name: the channel is the whole side, and a name field would give
+-- any stranger 40 characters of their own to show on every board. Only an id LibForever's map list holds (LIB.Maps, the
+-- world's zones) is sent or kept, and each client names it in its own language.
+local mapOf                                             -- zone name -> map id, as this client names them
+local function MapOf(zone)
+    if type(zone) ~= "string" or zone == "" then return nil end
+    if not mapOf then
+        local maps, info = LIB.Maps, C_Map and C_Map.GetMapInfo
+        if type(maps) ~= "table" or not info then return nil end
+        mapOf = {}
+        for id in pairs(maps) do
+            local ok, m = pcall(info, id)
+            local name = ok and type(m) == "table" and m.name
+            -- two maps of one name: the lowest id, so every client sends the same one
+            if type(name) == "string" and name ~= "" and (not mapOf[name] or id < mapOf[name]) then mapOf[name] = id end
+        end
+    end
+    return mapOf[zone]
+end
+
+local function KnownMap(v)
+    local id = Int(v, 1, 1e6)
+    return id and type(LIB.Maps) == "table" and LIB.Maps[id] ~= nil and id or nil
+end
+
+--- The zone an order's target killed its poster or a guildmate in, by this client's name for it; nil when the order
+--- doesn't say (rule 2.10).
+function GK.PublicPlace(o)
+    local id = type(o) == "table" and o.map
+    if not (id and C_Map and C_Map.GetMapInfo) then return nil end
+    local ok, m = pcall(C_Map.GetMapInfo, id)
+    local name = ok and type(m) == "table" and m.name
+    return type(name) == "string" and name ~= "" and GK.Clean(name, 40) or nil
+end
+
 local function OpenOf(s, poster)
     local n = 0
     for _, o in pairs(s.orders) do
@@ -334,8 +400,15 @@ local again = false
 local function SayOrder(o)
     local text = Msg("W", PROTO, o.id, o.rev, o.n, o.c, o.rf, o.sx, o.l, o.reward, o.expires, o.state, o.hunter,
         o.why, o.side, MyLevel())
-    -- how it was paid, on the end and only when it was (rule 4.4, 1.17.2): any other order reads as it always did
-    if o.paidBy then text = text .. ";" .. o.paidBy end
+    -- how it was paid, on the end and only when it was (rule 4.4, 1.17.2): any other order reads as it always did; then
+    -- where and how long before it went up (rule 2.10), with paid's place left empty for them, which reads as none
+    local ago = type(o.at) == "number" and math.floor(((o.expires or 0) - LASTS - o.at) / 60) or nil
+    if ago and (ago < 0 or ago > MAX_AGO) then ago = nil end
+    if o.map or ago then
+        text = text .. ";" .. (o.paidBy or "") .. ";" .. (o.map or "") .. ";" .. (ago or "")
+    elseif o.paidBy then
+        text = text .. ";" .. o.paidBy
+    end
     return GK.PublicSend(text, "W#" .. o.id, again)
 end
 
@@ -444,9 +517,10 @@ function GK.PublicPost(t, reward, why)
         if held.poster == me and type(held.id) == "number" and held.id >= id then id = held.id + 1 end
     end
     GK.char.boardNextId = id + 1
+    local at, zone = LastDeed(t.key, now)
     local o = { poster = me, id = id, rev = 1, n = t.key, c = GK.ValidClass(t.c), rf = t.rf, sx = Int(t.sx, 2, 3),
         l = GK.ValidLevel(t.l), reward = reward, expires = now + LASTS, state = "o", why = why, side = Side(),
-        heard = now, pot = {} }
+        heard = now, pot = {}, at = at, map = MapOf(zone) }
     s.orders[Key(me, id)] = o
     local c = Tally(s.posted, me, now)
     c.dn = c.dn + 1
@@ -532,6 +606,8 @@ local function OnOrder(who, f)
     local state, hunter, why, side = f[12], f[13], f[14], f[15]
     -- how it was paid (rule 4.4, 1.17.2): only s or m, and only on a paid order; anything else is none
     local paidBy = state == "p" and (f[17] == "s" or f[17] == "m") and f[17] or nil
+    -- where and how long before the post (rule 2.10): a zone LibForever knows, and at most GRUDGE_FOR; else not said
+    local map, ago = KnownMap(f[18]), Int(f[19], 0, MAX_AGO)
     if not (id and rev and LooksLikeName(name) and reward and expires and RANK[state]) then return end
     if side ~= "A" and side ~= "H" then return end
     -- one from the other side: the channel is not split by side after all (rule 8.6)
@@ -555,6 +631,10 @@ local function OnOrder(who, f)
         -- so taking the newest expiry let a poster keep one up for good by saying it again with a later time (review
         -- of #47, 2026-12-05). Our own client never moves it (GK.PublicPost sets it once).
         o.rev, o.reward, o.expires, o.why, o.heard = rev, reward, math.min(o.expires or expires, expires), why, now
+        -- where and when, said once: an order heard before its poster's client said them takes them now, and never
+        -- another place or time after
+        if not o.map then o.map = map end
+        if not o.at and ago then o.at = o.expires - LASTS - ago * 60 end
         if state ~= o.state then
             if state == "o" then o.state = state else Close(o, state, now) end
         end
@@ -621,7 +701,8 @@ local function OnOrder(who, f)
     c.dn = c.dn + 1
     s.orders[key] = { poster = who, id = id, rev = rev, n = target, c = GK.ValidClass(f[6]), rf = rf,
         sx = Int(f[8], 2, 3), l = GK.ValidLevel(f[9]), reward = reward, expires = expires, state = "o", why = why,
-        side = side, pl = GK.ValidLevel(f[16]), heard = now, pot = {} }
+        side = side, pl = GK.ValidLevel(f[16]), heard = now, pot = {}, map = map,
+        at = ago and (expires - LASTS - ago * 60) or nil }
 end
 
 --- G: a backer's own pledge, on an open order we hold.

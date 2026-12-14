@@ -2104,7 +2104,7 @@ local function FillRow(row, it, chosen)
     row.face.tex:SetPoint("CENTER", row, "LEFT", x0 - 19, 0)
     row.name:SetPoint("TOPLEFT", x0, -4)
     row.sub:SetPoint("TOPLEFT", x0, -22)
-    local rc = it.rightColour or ((it.faded or it.rightFaded) and FADED or INK)     -- rightFaded: a row of PublicBoard.lua's
+    local rc = it.rightColour or (it.faded and FADED or INK)
     row.right:SetTextColor(rc[1], rc[2], rc[3])
     row.right:SetText(it.right or "")
     -- The name runs to whichever column is there. Before a right-hand number it stops at that number's

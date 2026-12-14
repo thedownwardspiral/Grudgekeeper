@@ -124,8 +124,14 @@ local function NewLib()
     LIB.fire = function(event, ...)
         for _, fn in ipairs(handlers[event] or {}) do fn(...) end
     end
+    -- the lib's list of the world's zones (Maps.lua), by map id: what an order's place may be (PublicOrders.lua)
+    LIB.Maps = { [1423] = {}, [1424] = {}, [1434] = {} }
     return LIB
 end
+
+-- What C_Map.GetMapInfo names: the zones in LIB.Maps, and a dungeon the lib's list doesn't hold.
+M.mapNames = { [1423] = "Eastern Plaguelands", [1424] = "Hillsbrad Foothills", [1434] = "Stranglethorn Vale",
+    [9999] = "The Deadmines" }
 
 -- ---------------------------------------------------------------------------
 -- A client
@@ -185,6 +191,10 @@ function M.boot(opts)
         end,
     }
     env.UnitLevel = function(unit) return unit == "player" and (opts.level or 60) or nil end
+    env.C_Map = { GetMapInfo = function(id)
+        local name = M.mapNames[id]
+        return name and { mapID = id, name = name } or nil
+    end }
     -- The board's channel (Public.lua). M.channels: the channels we are in, by name, and their numbers. M.joinAnswer
     -- (name): false and a join does nothing, as a locked channel or no room; any other answer joins. M.sendAnswer(text):
     -- what SendAddonMessage answers (nil: Success, 0). M.boardSent collects what went out, M.joins what was asked.
