@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Where it happened.** Public kill orders now show the zone where the target killed you or a guildmate, and how long ago. The card also shows when the order was posted. Orders from players on an older version show only when they were posted.
+- **Last seen on public kill orders.** When a player on the public board sees the target of a public kill order, the order shows where, and the world map shows a pin for 15 minutes. To stop sharing where you see them, untick Report targets I see under Settings > Public board.
+- **My public target is seen.** Turn on this new warning under Settings > Warnings to see when someone spots the target of your public kill order, or of one you added gold to.
 - **Tags.** When you add a note, the tag list now shows only the preset tags and tags you wrote yourself. Your guildmates' own tags still show on their notes.
 
 ## 1.17.2

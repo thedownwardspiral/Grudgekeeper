@@ -57,7 +57,9 @@ leaderboard, and kill orders with a bounty on them.
   leaderboard with players on your side outside your guild, over a channel kept out of your chat. **Public** at the
   bottom of Post a kill order puts one up: only on someone who killed you or your guild in the last week, never one
   more than 10 levels below you, up to 50g from you and 10g from each of ten backers, for 7 days, and one order per
-  player - anyone else adds gold to it. The first killing blow on the target claims it; whoever put gold on it gets a
+  player - anyone else adds gold to it. Each order shows the zone where the target last killed you or a guildmate, and
+  how long ago. When a player on the board sees the target, the order shows where they were seen, with a pin on the
+  map for 15 minutes; untick **Report targets I see** to keep where you see them to yourself. The first killing blow on the target claims it; whoever put gold on it gets a
   letter and the mailbox's card, and decides: **Mark as paid** or **I won't pay**. Refusals show on both the payer
   and the hunter, as counts of the past week. Leave a bounty unpaid for 3 days after the claim and you can't post
   orders or add gold until you send the gold by mail or trade, or refuse: **Mark as paid** isn't enough, and every

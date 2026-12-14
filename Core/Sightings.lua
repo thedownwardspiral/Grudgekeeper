@@ -407,8 +407,9 @@ end
 -- The target of an open public kill order in sight (rule 7.5; the design's "A near warning for one comes only to a
 -- player who turned it on, only while the target is in sight, and its sound at most once in ten minutes for each
 -- target, as today"): its own row on Settings' Public page, off to begin with, with the guild's sound and its ten
--- minutes (Notice.lua, NEAR_SOUND_GAP). Never told to the guild and never a pin: a stranger's order is a row and
--- this warning, nothing more (the design's "Nothing pops up"). An order whose poster we hid says nothing. publicAt
+-- minutes (Notice.lua, NEAR_SOUND_GAP). Never told to the guild; where we saw them goes to the public board instead,
+-- since 2026-12-14 (rule 7.6, GK.PublicSighted), and from there to its row, card and pin. An order whose poster we
+-- hid says nothing. publicAt
 -- holds only players with an open public order on them: at most the board's 60.
 local publicAt = {}           -- [key] = GetTime() of the last "Public kill order: ... is near"
 local function PublicNear(key)
@@ -654,6 +655,8 @@ function GK.See(unit)
     end
     -- a public order's, where neither the guild's order nor the Death Note is about them: those speak for them
     if not (order or tracked) then PublicNear(key) end
+    -- and the public board hears where they are, whatever warns us (rule 7.6, PublicOrders.lua)
+    if GK.PublicSighted then GK.PublicSighted(key) end
 end
 
 -- One in your Death Note with you as their target (Settings, Warnings): "skal vi prøve å legge til warning om fiender
