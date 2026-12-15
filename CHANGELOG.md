@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Bounties you owe, with TSM.** At a mailbox, the card now sits beside TSM's mail window instead of in the top corner of the screen. To use Fill in mail, press WoW UI in TSM.
+
 ## 1.17.3
 
 - **Where it happened.** Public kill orders now show the zone where the target killed you or a guildmate, and how long ago. The card also shows when the order was posted. Orders from players on an older version show only when they were posted.
