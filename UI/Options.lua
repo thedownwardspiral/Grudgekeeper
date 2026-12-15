@@ -376,9 +376,10 @@ local function PublicReportRow()
             if on then GK.db.publicReport = nil else GK.db.publicReport = false end
             GK.Changed()
         end })
-    function check.enabled() return GK.db.publicBoard == true and GK.Mode() ~= "private" end
+    function check.enabled() return GK.db.publicBoard == true and GK.SharesPlace() end
     function check.why()
         if GK.Mode() == "private" then return "Locked while What you share is set to Nothing." end
+        if not GK.SharesPlace() then return "Locked while What you share is set to Everything but my location." end
         return "Turn on Public board first."
     end
     return check

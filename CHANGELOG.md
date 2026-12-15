@@ -1,11 +1,13 @@
 # Changelog
 
-## Unreleased
+## 1.17.3
 
 - **Where it happened.** Public kill orders now show the zone where the target killed you or a guildmate, and how long ago. The card also shows when the order was posted. Orders from players on an older version show only when they were posted.
 - **Last seen on public kill orders.** When a player on the public board sees the target of a public kill order, the order shows where, and the world map shows a pin for 15 minutes. To stop sharing where you see them, untick Report targets I see under Settings > Public board.
 - **My public target is seen.** Turn on this new warning under Settings > Warnings to see when someone spots the target of your public kill order, or of one you added gold to.
 - **Tags.** When you add a note, the tag list now shows only the preset tags and tags you wrote yourself. Your guildmates' own tags still show on their notes.
+- **Won't pay at the mailbox.** On a public bounty, the mailbox card now has Won't pay instead of Paid. If you marked a bounty paid without sending the gold, you can still say you won't pay.
+- **Tooltip.** The Grudge line on an enemy's tooltip now reads "you killed them 3" instead of "you got them 3".
 
 ## 1.17.2
 

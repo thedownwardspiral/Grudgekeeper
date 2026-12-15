@@ -1,7 +1,9 @@
 -- Grudgekeeper - the quiet way in: one line on a tooltip. It never opens anything or makes a sound; it is
 -- only there when you are already looking.
 --   Tooltip   mouse over an enemy player you have a history with, and one line says it:
---             "Grudge: killed you 24 - you got them 3 - kill order 20s". Nobody you've never met gets one.
+--             "Grudge: killed you 24 - you killed them 3 - kill order 20s". Nobody you've never met gets one.
+--             In plain words since 1.17.3: "you got them 3" read badly (the owner, 2026-12-15: "dårlig teksting
+--             på dissa og eller? 'you got them'"), and so did "you helped 2" and "killed the guild 5".
 -- (The round badge on the guild window's edge lived here until it became a tab there: GuildTab.lua.)
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")      -- names by themselves (Core.lua, GK.Lib)
@@ -17,8 +19,8 @@ function GK.TooltipLine(key, guid)
     local parts = {}
     local f = GK.char.foes[key]
     if f and (f.d or 0) > 0 then parts[#parts + 1] = ("killed you %d"):format(f.d) end
-    if f and (f.k or 0) > 0 then parts[#parts + 1] = ("you got them %d"):format(f.k) end
-    if f and (f.a or 0) > 0 then parts[#parts + 1] = ("you helped %d"):format(f.a) end
+    if f and (f.k or 0) > 0 then parts[#parts + 1] = ("you killed them %d"):format(f.k) end
+    if f and (f.a or 0) > 0 then parts[#parts + 1] = ("assists %d"):format(f.a) end
     local w = GK.Store().wanted[key]
     if w then
         local total, others = 0, 0
@@ -26,7 +28,7 @@ function GK.TooltipLine(key, guid)
             total = total + n
             if who ~= LIB.Me() then others = others + n end
         end
-        if others > 0 then parts[#parts + 1] = ("killed the guild %d"):format(total) end
+        if others > 0 then parts[#parts + 1] = ("killed guildmates %d"):format(total) end
     end
     local o = GK.OrderOn(key, guid)
     if o then

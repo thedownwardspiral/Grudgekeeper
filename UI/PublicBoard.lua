@@ -325,7 +325,8 @@ function GK.PublicCard(poster, id)
     if d0 then
         if d0.paid and d0.by == "m" then
             -- marked by hand, no gold seen going (rule 4.4, 1.17.2): it still stops posting and adding gold
-            Say("You owe", ("%s to %s. You marked it paid, but this character never sent them gold: mail or trade it.")
+            Say("You owe", ("%s to %s. You marked it paid, but this character never sent them gold. Mail or trade it, or "
+                .. "say you won't pay.")
                 :format(GK.MoneyText(d0.share), GK.Show(d0.to)))
         elseif d0.paid then
             Say("You paid", ("%s to %s"):format(GK.MoneyText(d0.share), GK.Show(d0.to)))
@@ -350,6 +351,9 @@ function GK.PublicCard(poster, id)
     if d0 and not d0.paid and not d0.refused then
         d.buttons[1] = { "Mark as paid", function() GK.PublicPaid(o) end }
         d.buttons[2] = { "I won't pay", function() GK.PublicRefuse(o) end }
+    elseif d0 and d0.paid and d0.by == "m" then
+        -- marked by hand and no gold seen: still yours to refuse (GK.PublicRefuse; a player on CurseForge, 2026-12-14)
+        d.buttons[1] = { "I won't pay", function() GK.PublicRefuse(o) end }
     elseif GK.PublicCanSayNotPaid and GK.PublicCanSayNotPaid(o) then
         -- our own claim, a day on (rule 4.7): say the poster never paid, or take it back once they do
         d.buttons[1] = { o.notPaid and "I was paid" or "I was not paid", function() GK.PublicNotPaid(o, not o.notPaid) end }

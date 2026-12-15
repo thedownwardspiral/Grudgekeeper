@@ -113,6 +113,10 @@ to this file.
     - it stops new gold as well as new orders;
     - paid means gold your own client saw go to the hunter by mail or in a trade (4.3). Marked paid by hand no longer
       lifts it, and such a debt stays on the mailbox card, so gold sent after still counts;
+    - since 1.17.3 a debt only marked paid by hand can still be refused (4.5), and the mailbox card's button on a
+      public bounty is Won't pay, not Paid: with neither, a poster who clicked Paid on a claim they never believed
+      was asked for the gold at every mailbox and held by every client (a player on CurseForge, 2026-12-14: "it's
+      stuck on my mail every time I open it, asking me to pay it"). Gold your client saw go stays final;
     - a poster is held by every client: an order of theirs with their own gold on it, claimed by someone else 3 days
       ago or more and in the past week, that they neither paid with gold nor refused. Every client drops a new order or
       new gold from them, as for 4.8, and their own client says why. It starts by itself, never waiting on the hunter.
@@ -209,7 +213,8 @@ to this file.
     heard, and at most 20 of a client's own an hour, so its own orders still go out (8.3). A client reads one only about
     a target with an open order, never from the target, and takes it as now. It shows on the order's row in place of
     where the target struck, on its card as Last seen with who saw it, and as a pin on the map for 15 minutes beside the
-    guild's. Settings, Public: Report targets I see, on with the board, turns off what you send. Settings, Warnings:
+    guild's. Settings, Public: Report targets I see, on with the board, turns off what you send; What you share at
+    anything but Everything sends none, as it sends no zone to the guild. Settings, Warnings:
     My public target is seen, off by default, puts a line on screen with no sound, for your own orders and those you
     put gold on, at most once in 10 minutes for each target. A false sighting can send hunters the wrong way: the card
     says who saw them, and Hide this player drops them. **Picked** (the owner, 2026-12-14: "hvis vi har public disabled

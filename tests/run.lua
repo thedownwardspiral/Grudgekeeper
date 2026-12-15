@@ -7934,7 +7934,7 @@ controlled("public orders: ours - a claimed order said again for a week with how
     eq(o.state, "p")
     local owe
     for _, l in ipairs(GK.PublicCard(ME, o.id).lines) do
-        if l:find("You marked it paid, but this character never sent them gold: mail or trade it.", 1, true) then owe = l end
+        if l:find("You marked it paid, but this character never sent them gold. Mail or trade it, or say you won't pay.", 1, true) then owe = l end
     end
     assert(owe and owe:find("^You owe:"), tostring(owe))
     -- the gold seen going: said again, now with s, and again with our orders for the week
@@ -7972,6 +7972,51 @@ end, {
       "    local unsent = nil\n    if debt or unsent then return false, DebtWhy(debt, unsent) end\n"
       .. "    -- refused too much of what we owed this past week (rule 4.8): no new orders", PO },
     { "the card", '        if d0.paid and d0.by == "m" then', "        if false then", "UI/PublicBoard.lua" },
+})
+
+-- A claim we never believed, marked paid by hand first: still ours to refuse (GK.PublicRefuse, the mailbox's Won't pay).
+-- Fails without it: "it's stuck on my mail every time I open it, asking me to pay it" (a player on CurseForge,
+-- 2026-12-14), and from three days on every client held us, with no way out but the gold.
+controlled("public orders: a bounty only marked paid can still be refused - it leaves the mailbox, and nothing holds us", function()
+    local GK = boardPages((boardOn()))
+    local function Foe(key) GK.char.foes[key] = { k = 0, d = 1, hits = {}, last = time(), lastDeath = time() - 60 } end
+    Foe(GANK)
+    local o = assert(GK.PublicPost({ key = GANK, rf = "Orc", l = 52 }, 200000, "c"))
+    W.hearBoard(EDVARD, signed(GK, "K", 1, ME, o.id, 45))
+    eq(o.state, "c")
+    -- Paid by hand: still owed, and its card offers the refusal
+    assert(GK.PublicPaid(o))
+    eq(#GK.PublicOwed(), 1, "a mark by hand pays nothing")
+    local d = GK.PublicCard(ME, o.id)
+    eq(d.buttons[1] and d.buttons[1][1], "I won't pay")
+    -- refused: off the mailbox's card, said on the board, and our card says so
+    W.boardSent = {}
+    assert(GK.PublicRefuse(o), "refused after a mark by hand")
+    W.advance(5)
+    eq(#GK.PublicOwed(), 0, "off the mailbox's card")
+    local want, said = ("D;1;%s;%d;%s;1;"):format(o.poster, o.id, o.hunter), false
+    for _, m in ipairs(W.boardSent) do
+        if m.text:sub(1, #want) == want then said = true end
+    end
+    assert(said, "the dispute said on the board")
+    local card = table.concat(GK.PublicCard(ME, o.id).lines, "|")
+    assert(card:find("You said you won't pay", 1, true), card)
+    -- three days on, nothing holds us
+    W.advance(3 * GK.DAY + 60)
+    Foe("Other Orc")
+    local ok, why = GK.PublicCanPost({ key = "Other Orc", rf = "Orc", l = 52 })
+    assert(ok, tostring(why))
+    -- gold our client saw go is paid for good
+    local o2 = assert(GK.PublicPost({ key = "Other Orc", rf = "Orc", l = 52 }, 200000, "c"))
+    W.hearBoard(EDVARD, signed(GK, "K", 1, ME, o2.id, 45))
+    assert(GK.PublicPaid(o2, "s"))
+    assert(not GK.PublicRefuse(o2), "gold sent: no refusal after it")
+    eq(o2.owed.by, "s")
+end, {
+    { "after a mark", '    if o.owed.paid and o.owed.by ~= "m" then return false end', "    if o.owed.paid then return false end", PO },
+    { "gold is final", ' and o.owed.by ~= "m" then return false end', " and false then return false end", PO },
+    { "the mark cleared", "    o.owed.paid, o.owed.by = nil, nil", "    local _ = nil", PO },
+    { "the card's answer", '    elseif d0 and d0.paid and d0.by == "m" then', "    elseif false then", "UI/PublicBoard.lua" },
 })
 
 -- Rule 3.6, choice 14 (the owner's draft A, Daniel agrees, 2026-12-01): a claimer more than 10 levels under the target
@@ -8632,6 +8677,14 @@ controlled("public orders: a sighting of an order's target - ours goes out from 
     W.advance(5)
     eq(#Sent("S"), 1, "unticked")
     GK.db.publicReport = nil
+    -- where we stand is our location: not with What you share at Everything but my location, nor at Nothing
+    for _, mode in ipairs({ "streamer", "private" }) do
+        GK.db.mode = mode
+        GK.PublicSighted(GANK)
+        W.advance(5)
+        eq(#Sent("S"), 1, mode)
+    end
+    GK.db.mode = "normal"
     GK.PublicSighted(GANK)
     W.advance(5)
     eq(#Sent("S"), 2, "five minutes on, ticked: again")
@@ -8680,6 +8733,7 @@ end, {
     { "five minutes", "    if lastSeenAt[key] and now - lastSeenAt[key] < REPORT_GAP then return end", "", PO },
     { "a map we know", "    m = ok and KnownMap(m)", "    m = ok and m", PO },
     { "unticked", 'GK.db.publicReport == false or ', "", PO },
+    { "where I am", '    if not GK.SharesPlace() then return end\n', "", PO },
     { "kept", "            o.seen = { by = by, m = m, x = x, y = y, t = now }", "", PO },
     { "a map we know, heard", "f[3], KnownMap(f[4]), Int(f[5], 0, 1000)", "f[3], Int(f[4], 1, 1e6), Int(f[5], 0, 1000)", PO },
     { "not from the target", "    if not target or target == who then return end", "    if not target then return end", PO },
