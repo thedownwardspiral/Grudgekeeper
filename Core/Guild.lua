@@ -82,7 +82,9 @@ local LIB = GK.Lib or LibStub("LibForever-1.0")      -- names by themselves (Cor
 local PREFIX = "Grudgekeeper"
 GK.PREFIX = PREFIX
 local PROTO = 1
-local MAX_OPEN_PER_POSTER = 10
+-- 15 since 1.17.4, ten before (the owner, 2026-12-15: "øk antall orders hver kan legge ut til 15"), as an order with
+-- gold on it no longer runs out. A client from before keeps a poster's first ten it hears (ApplyOrder there).
+local MAX_OPEN_PER_POSTER = 15
 -- Open orders are counted by themselves: at 149 open a guild's closed ones were all dropped, the player's own
 -- unpaid ones with them (a guild of 700 simulated, 2026-11-22). Ours are never let go to make room.
 local MAX_OPEN, MAX_CLOSED, MAX_HUNTED, MAX_SHUT = 1000, 400, 500, 2000
@@ -98,6 +100,8 @@ local MAX_FIGHTS = 20          -- against the guild on watch, kept as they leave
 local MAX_VICTIMS = 50
 local MAX_BACKERS = 20
 local MAX_REWARD = 1000 * 10000          -- 1000 gold, in copper
+-- How long an order with no gold on it runs. One with gold stays up until its target dies (GK.Sweep; the owner,
+-- 2026-12-15: "uten penger, la de fade bort. med penger, stå til de er drept").
 local ORDER_DAYS = 7
 -- Orders that post themselves (the user, 2026-11-04: on by default). When an enemy has killed three
 -- of us in two hours - a rampage - or one of us three times in half an hour - camping a corpse - the
@@ -576,6 +580,14 @@ function GK.Pot(o)
     return total, backers
 end
 
+--- When an order runs out, as a message says it. One with gold on it never does on this version, so it goes out
+--- two weeks on, the most a client from before 1.17.4 keeps off the wire (ApplyOrder), and its poster says it again
+--- at every login and every ask (SayOwn): such a client keeps it while its poster is around.
+function GK.WireExp(o)
+    if o.state == "o" and GK.Pot(o) > 0 then return math.max(o.exp or 0, time() + 14 * GK.DAY) end
+    return o.exp
+end
+
 --- Open orders, biggest bounty first. Each pot is added up once, not at every comparison of the sort.
 function GK.OpenOrders()
     local list, pots = {}, {}
@@ -939,7 +951,7 @@ function GK.KilledAt(o) return o.killedAt or o.doneAt end
 
 local function OrderText(o)
     local rf, sx = LookOf(o.n)
-    return Msg("C", PROTO, o.id, o.n, o.c, o.r, o.l, o.guid, o.reward, o.t, o.exp, o.state, o.doneBy, o.note, o.auto,
+    return Msg("C", PROTO, o.id, o.n, o.c, o.r, o.l, o.guid, o.reward, o.t, GK.WireExp(o), o.state, o.doneBy, o.note, o.auto,
         rf, sx, o.killedAt)
 end
 
@@ -2775,7 +2787,7 @@ local function Answer(passOnly)
         Paced(function()
             if (heard[o.key] or 0) >= since or GK.Store().orders[o.key] ~= o then return nil end
             local rf, sx = LookOf(o.n)
-            return Msg("O", PROTO, o.by, o.id, o.n, o.c, o.r, o.l, o.guid, o.reward, o.t, o.exp, o.state,
+            return Msg("O", PROTO, o.by, o.id, o.n, o.c, o.r, o.l, o.guid, o.reward, o.t, GK.WireExp(o), o.state,
                 o.doneBy, o.note, o.auto, rf, sx, o.killedAt)
         end)
     end
@@ -2890,7 +2902,8 @@ function GK.Sweep()
     local s, now, me = GK.Store(), time(), LIB.Me()
     if GK.char then GK.char.lastOnline = now end       -- for our next login's ask: what we missed (Ask)
     for key, o in pairs(s.orders) do
-        if o.state == "o" and (o.exp or 0) < now then
+        -- only one with no gold on it: with gold it stays up until its target dies (ORDER_DAYS)
+        if o.state == "o" and (o.exp or 0) < now and GK.Pot(o) == 0 then
             o.state, o.doneAt = "e", now
             if o.by == me then
                 SendOrder(o)

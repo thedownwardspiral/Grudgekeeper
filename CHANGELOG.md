@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Kill orders with gold.** A guild kill order with gold on it now stays up until the target dies. Without gold, it still runs out after 7 days.
+- **15 kill orders.** You can now have 15 open guild kill orders at a time, up from 10.
+
 ## 1.17.3
 
 - **Where it happened.** Public kill orders now show the zone where the target killed you or a guildmate, and how long ago. The card also shows when the order was posted. Orders from players on an older version show only when they were posted.

@@ -323,7 +323,9 @@ function GK.PosterCard(t, inLedger)
             order[#order + 1] = { "Level", ("%d when posted, seen at %d since"):format(o.was, o.l) }
         end
         if o.note and o.note ~= "" then order[#order + 1] = { "Why", o.note } end
-        if o.exp then order[#order + 1] = { "Runs out", Until(o.exp) } end
+        -- with gold on it, it stays up until they die (Guild.lua ORDER_DAYS, 2026-12-15)
+        if pot > 0 then order[#order + 1] = { "Stays up", "until they die" }
+        elseif o.exp then order[#order + 1] = { "Runs out", Until(o.exp) } end
         rich.sections[1] = { head = "The order", kind = "facts", rows = order }
         local potRows = GK.PotRows(o)
         if potRows then rich.sections[2] = { head = "The pot", kind = "facts", rows = potRows } end

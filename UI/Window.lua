@@ -368,8 +368,9 @@ GK.AgoShort = AgoShort        -- the Public view's rows say it as these do (Publ
 --- now (the News's "Kill orders" view from 2026-11-18 to 2026-11-29), Marked is Most wanted's second view,
 --- the watched guild a line under the title, and a closed order is in the News and on its own card ("closed
 --- ones, no need"). Every open order, not LIST_MAX: the minimap counted 46 and the page showed 25 ("minimap
---- sier 46 stk på kill order men ser bare første 25", the owner, 2026-11-21). An open order is live, someone paid for it and it runs out by itself (a week, two
---- at most off the wire: Guild.lua ORDER_DAYS); ten each a poster at most (MAX_OPEN_PER_POSTER), and the pages turn.
+--- sier 46 stk på kill order men ser bare første 25", the owner, 2026-11-21). An open order is live, someone paid for it, and one
+--- with no gold runs out by itself (Guild.lua ORDER_DAYS; with gold it stays up until its target dies since 1.17.4); fifteen
+--- each a poster at most (MAX_OPEN_PER_POSTER) and a thousand open in all (MAX_OPEN), and the pages turn.
 -- The kill orders page's view ("kill orders kan bli 200 folk liksom", the owner, 2026-11-22). Its search went the
 -- next day: "det ble lagt til et søkefelt øverst i kill order? det likte jeg ikke. fjern det". One table: the
 -- file's locals.
@@ -379,7 +380,7 @@ GK.AgoShort = AgoShort        -- the Public view's rows say it as these do (Publ
 -- guildie got, which the News's "Kill orders" view showed among the ones posted and backed.
 local ordersPage = { view = "guild" }
 
--- Done goes back a week, as long as an order runs (Guild.lua ORDER_DAYS). Guild.lua keeps a closed order longer
+-- Done goes back a week, as long as an order with no gold runs (Guild.lua ORDER_DAYS). Guild.lua keeps a closed order longer
 -- (KEEP_CLOSED, KEEP_OWED while a share is owed), so every one of that week is still there.
 local DONE_DAYS = 7
 

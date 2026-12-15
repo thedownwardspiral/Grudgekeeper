@@ -2711,7 +2711,7 @@ end)
 --- Guild.lua with the letters an order would bring counted, not written (Letters.lua is not loaded).
 local function bootOrders()
     local GK, LIB = boot({ me = ME })
-    assert(loadfile(W.dir .. "Core/Guild.lua"))("Grudgekeeper", GK)
+    W.loadFile("Core/Guild.lua", GK)                -- through the mock, so a control can cut a rule out of it
     local letters = {}
     for _, kind in ipairs({ "OrderLetter", "CompleteLetter", "PaidLetter", "ExpiredLetter" }) do
         GK[kind] = function() letters[#letters + 1] = kind end
@@ -9526,6 +9526,58 @@ end, {
       '        elseif (it.name or ""):lower():find(want) then', "UI/Window.lua" },
     { "the heading kept", "                out[#out + 1] = head\n", "", "UI/Window.lua" },
     { "the heading once", "                head = nil\n", "", "UI/Window.lua" },
+})
+
+-- "uten penger, la de fade bort. med penger, stå til de er drept. øk antall orders hver kan legge ut til 15" (the owner,
+-- 2026-12-15). An order with gold goes out with an end two weeks on, for a client from before that keeps no more.
+controlled("guild orders: with gold one stays up until they die, with none it runs out, fifteen open each", function()
+    local GK = bootOrders()
+    W.LIB.Debounce = function() end
+    GK.FaceOf = function() return {} end
+    GK.PruneRecent = GK.PruneRecent or function() end
+    GK.PruneSeen = GK.PruneSeen or function() end
+    W.takeSent()
+    local now = time()
+    local gold = assert(GK.PostOrder({ key = "Gold One", c = "ROGUE", r = "Orc", l = 60 }, 5000), "with gold")
+    local none = assert(GK.PostOrder({ key = "None One", c = "ROGUE", r = "Orc", l = 60 }, 0), "with none")
+    local said
+    for _, m in ipairs(W.takeSent()) do
+        if m.text:sub(1, 2) == "C;" and fieldsOf(m.text)[4] == "Gold One" then said = m.text end
+    end
+    assert(said, "the one with gold went out")
+    eq(tonumber(fieldsOf(said)[11]) >= now + 14 * GK.DAY, true, "its end said two weeks on")
+    -- Kari's, with gold, heard with three days to run
+    GK.ReceiveForTest("Grudgekeeper", msg("C", 1, 201, "Peer Gold-Realm", "ROGUE", "Orc", 35, "", 2000, now,
+        now + 3 * GK.DAY, "o", "", ""), "GUILD", KARI)
+    local hers = GK.Store().orders[KARI .. "#201"]
+    assert(hers and hers.state == "o", "Kari's order kept")
+    W.advance(8 * GK.DAY)
+    GK.Sweep()
+    eq(gold.state, "o", "ours with gold: still up after a week")
+    eq(hers.state, "o", "Kari's with gold: the same")
+    eq(none.state, "e", "with none: run out")
+    W.advance(60 * GK.DAY)
+    GK.Sweep()
+    eq(gold.state, "o", "two months on: still up")
+    -- fifteen open each, ours and a guildmate's; the one with none is no longer one of ours
+    for i = 1, 14 do
+        assert(GK.PostOrder({ key = "Target " .. i, c = "ROGUE", r = "Orc", l = 60 }, 0), "order " .. i)
+    end
+    eq(#GK.MyOpenOrders(), 15, "fifteen open")
+    eq(GK.PostOrder({ key = "Too Many", c = "ROGUE", r = "Orc", l = 60 }, 0), nil, "the sixteenth waits")
+    local t = time()
+    for i = 2, 16 do
+        GK.ReceiveForTest("Grudgekeeper", msg("C", 1, 200 + i, "Peer " .. i .. "-Realm", "ROGUE", "Orc", 35, "", 0, t,
+            t + GK.DAY, "o", "", ""), "GUILD", KARI)
+    end
+    local open = 0
+    for _, o in pairs(GK.Store().orders) do if o.by == KARI and o.state == "o" then open = open + 1 end end
+    eq(open, 15, "Kari's fifteen kept, the sixteenth not")
+end, {
+    { "with gold it stays up", " and GK.Pot(o) == 0 then", " then", "Core/Guild.lua" },
+    { "two weeks on the wire", "    if o.state == \"o\" and GK.Pot(o) > 0 then return math.max(o.exp or 0, time() + 14 * GK.DAY) end\n",
+      "", "Core/Guild.lua" },
+    { "fifteen", "local MAX_OPEN_PER_POSTER = 15", "local MAX_OPEN_PER_POSTER = 10", "Core/Guild.lua" },
 })
 
 say(("\n%d passed, %d failed"):format(passed, failed))
