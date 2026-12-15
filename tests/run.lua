@@ -2711,7 +2711,7 @@ end)
 --- Guild.lua with the letters an order would bring counted, not written (Letters.lua is not loaded).
 local function bootOrders()
     local GK, LIB = boot({ me = ME })
-    assert(loadfile(W.dir .. "Core/Guild.lua"))("Grudgekeeper", GK)
+    W.loadFile("Core/Guild.lua", GK)                -- through the mock, so a control can cut a rule out of it
     local letters = {}
     for _, kind in ipairs({ "OrderLetter", "CompleteLetter", "PaidLetter", "ExpiredLetter" }) do
         GK[kind] = function() letters[#letters + 1] = kind end
@@ -9526,6 +9526,49 @@ end, {
       '        elseif (it.name or ""):lower():find(want) then', "UI/Window.lua" },
     { "the heading kept", "                out[#out + 1] = head\n", "", "UI/Window.lua" },
     { "the heading once", "                head = nil\n", "", "UI/Window.lua" },
+})
+
+-- "ingen av de andre er med i guilden. så det skal jo ikke gis penger til de da" (the owner, 2026-12-15): our kill on a
+-- guild order, in a group of a guildmate the lib knows, one only the game says is ours, and a stranger. The stranger
+-- gets no part of the bounty and is not named.
+controlled("guild orders: only guildmates in our group share the bounty, never a stranger with us", function()
+    local GK, LIB = bootOrders()
+    W.LIB.Debounce = function() end
+    GK.FaceOf = function() return {} end
+    local saved = {}
+    local stubs = {
+        IsInGroup = function() return true end,
+        IsInRaid = function() return false end,
+        GetNumGroupMembers = function() return 4 end,
+        UnitExists = function(unit) return W.units[unit] ~= nil end,
+        UnitIsUnit = function(a, b) return a == b end,
+        UnitIsVisible = function(unit) return W.units[unit] ~= nil end,
+        UnitIsInMyGuild = function(unit) return unit == "party2" end,
+    }
+    for k, fn in pairs(stubs) do saved[k], _G[k] = _G[k], fn end
+    local ok, err = pcall(function()
+        W.LIB.guildHeard[W.LIB.FullName(KARI)] = true           -- heard on the guild's addon channel
+        W.units.party1, W.units.party2, W.units.party3 = KARI, GAERD, POLSE
+        assert(GK.PostOrder({ key = GANK, c = "ROGUE", r = "Orc", l = 60 }, 9000), "posted")
+        local o
+        for _, x in pairs(GK.Store().orders) do if x.by == ME then o = x end end
+        GK.Fulfil(o, "Searing Gorge")
+        eq(table.concat(o.helpers or {}, ","), KARI .. "," .. GAERD, "the two guildmates, not the stranger")
+        local to = {}
+        for _, e in ipairs(GK.Owed()) do to[#to + 1] = e.to .. " " .. e.share end
+        table.sort(to)
+        eq(table.concat(to, ", "), GAERD .. " 3000, " .. KARI .. " 3000", "a third each, nothing to the stranger")
+        local f
+        for _, m in ipairs(W.takeSent()) do if m.text:sub(1, 2) == "F;" then f = m.text end end
+        eq(fieldsOf(f)[6], KARI .. "," .. GAERD, "the F names only them")
+    end)
+    for k in pairs(stubs) do _G[k] = saved[k] end
+    W.units.party1, W.units.party2, W.units.party3 = nil, nil, nil
+    if not ok then error(err, 0) end
+end, {
+    { "only guildmates", "and InMyGuild(unit, key) then", " then", "Core/Guild.lua" },
+    { "the lib's guildmates", "        if LIB.KnownGuildie(key) then return true end\n", "", "Core/Guild.lua" },
+    { "the game's guildmates", "        return yes == true\n", "        return false\n", "Core/Guild.lua" },
 })
 
 say(("\n%d passed, %d failed"):format(passed, failed))
