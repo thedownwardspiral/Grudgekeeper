@@ -9580,5 +9580,151 @@ end, {
     { "fifteen", "local MAX_OPEN_PER_POSTER = 15", "local MAX_OPEN_PER_POSTER = 10", "Core/Guild.lua" },
 })
 
+-- "leaver du guilden, fjernes guild orders, men vi kan lagre en sånn "backup" spilleren kan ha til han blir med i ny
+-- guild. når han skal legge ut kan vi vise "dine tidligere orders"" (the owner, 2026-12-15).
+local function leaveOrders()
+    local GK = bootOrders()
+    W.LIB.Debounce = function(_, _, fn) fn() end
+    GK.FaceOf = function() return {} end
+    local now = time()
+    GK.ReceiveForTest("Grudgekeeper", msg("C", 1, 201, "Peer Gold-Realm", "ROGUE", "Orc", 35, "", 2000, now,
+        now + 3 * GK.DAY, "o", "", ""), "GUILD", KARI)
+    GK.ReceiveForTest("Grudgekeeper", msg("C", 1, 301, "Peer Two-Realm", "ROGUE", "Orc", 35, "", 1000, now,
+        now + 3 * GK.DAY, "o", "", ""), "GUILD", EDVARD)
+    GK.ReceiveForTest("Grudgekeeper", msg("T", 1, EDVARD, 301, 700), "GUILD", KARI)      -- Kari backs Edvard's
+    local s = GK.Store()
+    assert(s.orders[KARI .. "#201"] and s.orders[EDVARD .. "#301"], "both orders heard")
+    eq(s.orders[EDVARD .. "#301"].pot[KARI], 700, "Kari's share heard")
+    return GK, s
+end
+
+controlled("guild orders: one who leaves the guild takes their orders and shares down, their own word puts them back",
+function()
+    local GK, s = leaveOrders()
+    ERR_GUILD_LEAVE_S, ERR_GUILD_REMOVE_SS = "%s has left the guild.", "%s has been kicked out of the guild by %s."
+    GK.WatchLeaving()
+    W.LIB.fire("CHAT_MSG_SYSTEM", "Kari has left the guild.")
+    local hers, his = s.orders[KARI .. "#201"], s.orders[EDVARD .. "#301"]
+    eq(hers.state, "x", "Kari's order taken down")
+    eq(hers.left, true, "...as one whose poster left")
+    eq(his.state, "o", "Edvard's still up")
+    eq(his.pot and his.pot[KARI], nil, "Kari's share out of Edvard's pot")
+    for _, o in ipairs(GK.OpenOrders()) do
+        if o.by == KARI then error("Kari's order still among the open ones", 0) end
+    end
+    -- a guildmate who didn't see it passes hers on as open: still down
+    local t = time()
+    GK.ReceiveForTest("Grudgekeeper", msg("O", 1, KARI, 201, "Peer Gold-Realm", "ROGUE", "Orc", 35, "", 2000, t,
+        t + 3 * GK.DAY, "o", "", ""), "GUILD", EDVARD)
+    eq(hers.state, "x", "a relay doesn't put it back")
+    -- Kari's own word: she's in the guild after all
+    GK.ReceiveForTest("Grudgekeeper", msg("C", 1, 201, "Peer Gold-Realm", "ROGUE", "Orc", 35, "", 2000, t,
+        t + 3 * GK.DAY, "o", "", ""), "GUILD", KARI)
+    eq(hers.state, "o", "her own word puts it back")
+    eq(hers.left, nil, "...no longer one whose poster left")
+    -- kicked, said the other way
+    W.LIB.fire("CHAT_MSG_SYSTEM", "Kari has been kicked out of the guild by Edvard.")
+    eq(hers.state, "x", "kicked: down again")
+    -- an order of ours is never taken down so (the game says so of us in its own line)
+    local mine = assert(GK.PostOrder({ key = "Target One", c = "ROGUE", r = "Orc", l = 60 }, 0), "ours")
+    W.LIB.fire("CHAT_MSG_SYSTEM", ME .. " has left the guild.")
+    eq(mine.state, "o", "ours stays up on another's line")
+end, {
+    { "taken down", "                o.state, o.left, o.doneAt = \"x\", true, now\n", "", "Core/Guild.lua" },
+    { "shares out", "                o.pot[who] = nil\n", "", "Core/Guild.lua" },
+    { "only the poster's word", "    if o.left and o.state == \"x\" and state == \"o\" and not relayed then\n",
+      "    if o.left and o.state == \"x\" and state == \"o\" then\n", "Core/Guild.lua" },
+    { "the poster's word", "        o.state, o.left, o.doneAt, o.late = \"o\", nil, nil, nil\n", "", "Core/Guild.lua" },
+    { "kicked", "(removed and text:match(removed))", "nil", "Core/Guild.lua" },
+})
+
+controlled("guild orders: a whole roster without a guildmate takes theirs down, a partial one or one without us doesn't",
+function()
+    local GK, s = leaveOrders()
+    local rows
+    GetNumGuildMembers = function() return #rows end
+    GetGuildRosterInfo = function(i) return rows[i] end
+    local hers, his = s.orders[KARI .. "#201"], s.orders[EDVARD .. "#301"]
+    rows = { ME, EDVARD, nil }
+    GetNumGuildMembers = function() return 3 end
+    GK.CheckRoster()
+    eq(hers.state, "o", "a row not read yet: nothing")
+    rows = { EDVARD, "Someone Else" }
+    GetNumGuildMembers = function() return #rows end
+    GK.CheckRoster()
+    eq(hers.state, "o", "a roster without us: it doesn't spell names as we do, nothing")
+    rows = { ME, EDVARD }
+    W.LIB.guildHeard[KARI .. "-Realm"] = true
+    GK.CheckRoster()
+    eq(hers.state, "o", "heard on the guild's channel this session: still a guildmate")
+    W.LIB.guildHeard[KARI .. "-Realm"] = nil
+    GK.CheckRoster()
+    eq(hers.state, "x", "a whole roster without Kari: hers down")
+    eq(his.state, "o", "Edvard's up")
+    eq(his.pot and his.pot[KARI], nil, "and her share out of his")
+end, {
+    { "a whole roster", "        if not key then return end\n", "        if not key then key = \"?\" end\n",
+      "Core/Guild.lua" },
+    { "ours in it", "    if not (me and members[me]) then return end\n", "", "Core/Guild.lua" },
+    { "not one heard", "        if not LIB.KnownGuildie(who) then GK.LeftGuild(who) end\n",
+      "        GK.LeftGuild(who)\n", "Core/Guild.lua" },
+})
+
+controlled("guild orders: leaving keeps ours, to post again in the next guild with its gold and note", function()
+    local GK = bootOrders()
+    W.loadFile("UI/Letters.lua", GK)
+    W.loadFile("UI/Post.lua", GK)
+    GK.FaceOf = function() return {} end
+    GK.CheckOwnGuild()                                       -- where our orders are: this guild
+    local gold = assert(GK.PostOrder({ key = "Gold One", c = "ROGUE", r = "Orc", l = 60 }, 5000, "camps the bank"))
+    W.advance(60)
+    local none = assert(GK.PostOrder({ key = "None One", c = "ROGUE", r = "Orc", l = 60 }, 0))
+    local auto = assert(GK.PostOrder({ key = "Auto One", c = "ROGUE", r = "Orc", l = 60 }, 0, "", "r"))
+    local old = GK.Store()
+    -- "no guild" alone, as the client says for a while after login: nothing
+    W.inGuild = false
+    GK.CheckOwnGuild()
+    eq(gold.state, "o", "no guild named, no line: ours stay up")
+    ERR_GUILD_LEAVE_RESULT = "You have left the guild."
+    GK.WatchLeaving()
+    W.LIB.fire("CHAT_MSG_SYSTEM", "You have left the guild.")
+    eq(gold.state, "x", "we left: ours down on our side too")
+    eq(none.state, "x", "...each of them")
+    -- in another guild
+    W.inGuild, W.guildKey = true, "Other-Realm"
+    if GK.Store() == old then error("still the old guild's store", 0) end
+    local earlier = GK.EarlierOrders()
+    eq(#earlier, 2, "two to post again, not the one a death posted with no gold")
+    eq(earlier[1].n, "None One", "the latest kept first")
+    local plan = GK.PostPlan({ key = "Gold One" })
+    eq(plan.case, "new", "a new order here")
+    eq(plan.amount, 5000, "its gold filled in")
+    eq(plan.note, "camps the bank", "and its note")
+    local again = assert(GK.PostOrder({ key = "Gold One", c = "ROGUE", r = "Orc", l = 60 }, 5000, "camps the bank"))
+    eq(#GK.EarlierOrders(), 1, "posted again: no longer an earlier one")
+    GK.Withdraw(again)
+    eq(#GK.EarlierOrders(), 1, "...nor once the new one is withdrawn")
+    -- kicked while we were away: the client names another guild than our orders'
+    GK.CheckOwnGuild()
+    local here = assert(GK.PostOrder({ key = "Here One", c = "ROGUE", r = "Orc", l = 60 }, 100))
+    W.guildKey = "Third-Realm"
+    GK.CheckOwnGuild()
+    eq(here.state, "x", "in a third guild: ours in the second down")
+    eq(GK.EarlierFor("Here One") ~= nil, true, "...and kept")
+end, {
+    { "kept", "                    GK.SaveEarlier(me, o)\n", "", "Core/Guild.lua" },
+    { "down on our side", "                    if o.state == \"o\" then o.state, o.left, o.doneAt = \"x\", true, time() end\n",
+      "", "Core/Guild.lua" },
+    { "another guild named", "    if (gone or (now and was ~= now)) and type(was) == \"string\" then\n",
+      "    if gone and type(was) == \"string\" then\n", "Core/Guild.lua" },
+    { "not on no guild", "    if now and now:sub(-1) == \"-\" then now = nil end\n",
+      "    if now and now:sub(-1) == \"-\" then now = nil end\n    now = now or \"-\"\n", "Core/Guild.lua" },
+    { "no death's without gold", "    if o.auto and (o.reward or 0) == 0 then return end\n", "", "Core/Guild.lua" },
+    { "posted again", "    if GK.db and GK.db.earlier and GK.db.earlier[me] then GK.db.earlier[me][t.key] = nil end\n", "",
+      "Core/Guild.lua" },
+    { "gold filled in", "        p.amount = mine and mine.reward or (p.earlier and p.earlier.reward) or 0\n",
+      "        p.amount = mine and mine.reward or 0\n", "UI/Post.lua" },
+})
+
 say(("\n%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

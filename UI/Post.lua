@@ -615,7 +615,9 @@ function GK.PostPlan(t)
         -- die (Guild.lua ORDER_DAYS, 2026-12-15); without, a week, which its card says
         p.small = "You pay by mail when it's fulfilled. With gold, it stays up until they die."
         p.button = mine and "Change it" or "Post it"
-        p.amount = mine and mine.reward or 0
+        -- your order on them from the guild you left (Guild.lua GK.SaveEarlier): its gold and note, to post again
+        p.earlier = not mine and GK.EarlierFor and GK.EarlierFor(t.key) or nil
+        p.amount = mine and mine.reward or (p.earlier and p.earlier.reward) or 0
         -- a new one where you have as many open as there can be: your list, to withdraw one (ShowFull)
         if not mine then
             p.open = GK.MyOpenOrders and GK.MyOpenOrders() or {}       -- Guild.lua's, where it is loaded
@@ -623,7 +625,7 @@ function GK.PostPlan(t)
         end
     end
     p.asksWhy = not pot
-    p.note = mine and mine.note or ""
+    p.note = (mine and mine.note) or (p.earlier and p.earlier.note) or ""
     return p
 end
 
