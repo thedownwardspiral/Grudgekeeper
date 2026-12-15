@@ -16,6 +16,8 @@ local LIB = GK.Lib or LibStub("LibForever-1.0")      -- names by themselves (Cor
 
 -- 24 wider since the button says what it fills in (Fill in mail, 2026-11-24): the words beside it keep their room
 local W, ROW_H, ROWS_TOP, MAX_ROWS = 344, 44, 34, 5
+local PAID_W, REFUSE_W = 54, 74   -- the row's right button: Paid for the guild's, Won't pay for a public bounty
+local TEXT_W = W - 32 - 40 - 98 - PAID_W  -- the name and what for: the face (40) and Fill in mail (94 and a gap) left
 local SEND_WINDOW = 60      -- seconds from Send to the game's word that the letter went
 local TRADE_WINDOW = 10     -- seconds after a trade closes that our money may still change for it
 
@@ -144,7 +146,7 @@ local function Row(i)
     b:SetPoint("TOPLEFT", 16, -(ROWS_TOP + (i - 1) * ROW_H))
     b.face = GK.MakePortrait(b, 30)
     b.face.tex:SetPoint("CENTER", b, "LEFT", 18, 0)
-    local text = W - 32 - 40 - 152
+    local text = TEXT_W
     b.name = b:CreateFontString(nil, "ARTWORK")
     Ink(b.name, GK.INK, 12)
     b.name:SetPoint("TOPLEFT", 40, -8)
@@ -157,15 +159,23 @@ local function Row(i)
     b.what:SetWidth(text)
     b.what:SetJustifyH("LEFT")
     b.what:SetWordWrap(false)
-    b.paid = GK.FrameButton(b, "Paid", 54, function() if b.entry then Pay(b.entry) end end)
+    -- Paid for the guild's; Won't pay for a public one (Update), where a mark by hand pays nothing since 1.17.2 (rule
+    -- 4.4) and only took the refusal away: "it's stuck on my mail every time I open it, asking me to pay it" (a player
+    -- on CurseForge, 2026-12-14, who had clicked Paid on a claim they didn't believe; GK.PublicRefuse)
+    b.paid = GK.FrameButton(b, "Paid", PAID_W, function()
+        if not b.entry then return end
+        if b.entry.public then GK.PublicRefuse(b.entry.o) else Pay(b.entry) end
+    end)
     b.paid:SetPoint("RIGHT", 0, 0)
     b.paid:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Paid another way")
-        GameTooltip:AddLine("Mark it paid. Money you mail or trade them is marked by itself.", 1, 1, 1, true)
-        -- a public one marked by hand still stops posting and adding gold (rule 4.4, 1.17.2)
         if b.entry and b.entry.public then
-            GameTooltip:AddLine("A public bounty still counts as unpaid until you send the gold.", 1, 1, 1, true)
+            GameTooltip:AddLine("Won't pay")
+            GameTooltip:AddLine(("Don't believe the claim? It leaves this card, and the dispute shows on you and on %s. "
+                .. "Paying later takes it back."):format(GK.Show(b.entry.to)), 1, 1, 1, true)
+        else
+            GameTooltip:AddLine("Paid another way")
+            GameTooltip:AddLine("Mark it paid. Money you mail or trade them is marked by itself.", 1, 1, 1, true)
         end
         GameTooltip:Show()
     end)
@@ -246,6 +256,11 @@ local function Update()
         local left = credit > 0 and (" (%s still)"):format(GK.Coins(e.share - credit, 11)) or ""
         b.what:SetText(("%s%s for %s"):format(GK.Coins(e.share, 11), left, GK.Show(e.o.n)))
         b.fill:SetEnabled(atMail and true or false)
+        local wide = e.public and REFUSE_W or PAID_W
+        b.paid:SetText(e.public and "Won't pay" or "Paid")
+        b.paid:SetWidth(wide)
+        b.name:SetWidth(TEXT_W + PAID_W - wide)
+        b.what:SetWidth(TEXT_W + PAID_W - wide)
         b:Show()
     end
     for i = n + 1, #card.rows do card.rows[i]:Hide() end

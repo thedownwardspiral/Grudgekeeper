@@ -1028,8 +1028,13 @@ end
 
 --- We won't pay: not convinced by the claim. A dispute, never a lock on anyone (rule 4.5): said on the channel since
 --- 2026-12-01 (rule 4.6), so it shows on the hunter and on us alike; the debt leaves the mailbox's card.
+--- One we only marked paid can still be refused: since 1.17.2 a mark by hand pays nothing (rule 4.4), and with no
+--- refusal after it a poster who clicked Paid on a claim they never believed was asked for the gold at every mailbox
+--- and held by every client, with no way out but the gold (a player on CurseForge, 2026-12-14). Gold our client saw go is final.
 function GK.PublicRefuse(o)
-    if not (o and o.owed) or o.owed.paid then return false end
+    if not (o and o.owed) then return false end
+    if o.owed.paid and o.owed.by ~= "m" then return false end
+    o.owed.paid, o.owed.by = nil, nil
     o.owed.refused = time()
     o.disputes = o.disputes or {}
     o.disputes[Me()] = o.owed.refused
