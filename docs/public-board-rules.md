@@ -113,6 +113,10 @@ to this file.
     - it stops new gold as well as new orders;
     - paid means gold your own client saw go to the hunter by mail or in a trade (4.3). Marked paid by hand no longer
       lifts it, and such a debt stays on the mailbox card, so gold sent after still counts;
+    - since 1.17.3 a debt only marked paid by hand can still be refused (4.5), and the mailbox card's button on a
+      public bounty is Won't pay, not Paid: with neither, a poster who clicked Paid on a claim they never believed
+      was asked for the gold at every mailbox and held by every client (a player on CurseForge, 2026-12-14: "it's
+      stuck on my mail every time I open it, asking me to pay it"). Gold your client saw go stays final;
     - a poster is held by every client: an order of theirs with their own gold on it, claimed by someone else 3 days
       ago or more and in the past week, that they neither paid with gold nor refused. Every client drops a new order or
       new gold from them, as for 4.8, and their own client says why. It starts by itself, never waiting on the hunter.
