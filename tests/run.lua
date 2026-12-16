@@ -5311,7 +5311,8 @@ test("settings: Quick setup first, nine chapters in two groups, and every saved 
         minimap = "Buttons & tabs", menuFile = "Right-click menu", menuOrder = "Right-click menu",
         menuDeathNote = "Right-click menu", menuGuild = "Right-click menu", menuProfile = "Right-click menu",
         menuShame = "Right-click menu", menuKudos = "Right-click menu", menuNotes = "Right-click menu",
-        look = "Appearance", oldPortraits = "Appearance", shotFulfil = "Appearance", shotEveryKill = "Appearance" }
+        look = "Appearance", oldPortraits = "Appearance", shotFulfil = "Appearance", shotEveryKill = "Appearance",
+        windowScale = "Appearance" }
     for key, chapter in pairs(where) do
         local _, ch = Find(key)
         eq(ch.name, chapter, key)
@@ -9527,6 +9528,141 @@ end, {
     { "the heading kept", "                out[#out + 1] = head\n", "", "UI/Window.lua" },
     { "the heading once", "                head = nil\n", "", "UI/Window.lua" },
 })
+
+-- ---------------------------------------------------------------------------
+-- Window size (Core.lua, GK.ScaleWindow; #106): "I can barely read the small text" (a player on CurseForge,
+-- 2026-12-05). Every window of ours drawn bigger or smaller as a whole, kept where it is, never past the screen.
+-- ---------------------------------------------------------------------------
+--- A window as far as the Window size reads and sets it. Placed by its top left corner on the screen's bottom left,
+--- as LibForever puts a moved window back (Windows.lua, Restore): the offsets are in the window's own units, so the
+--- corner on the screen is the offset times the scale, as in the game. Shown, or hung from another window.
+local function ScaledWindow(w, h, at)
+    local f = { w = w, h = h, scale = 1, shown = true, hooks = {} }
+    function f:GetWidth() return self.w end
+    function f:GetHeight() return self.h end
+    function f:GetScale() return self.scale end
+    function f:SetScale(s) self.scale = s end
+    function f:IsShown() return self.shown end
+    function f:HookScript(name, fn) self.hooks[name] = fn end
+    function f:SetSize(nw, nh)
+        self.w, self.h = nw, nh
+        if self.hooks.OnSizeChanged then self.hooks.OnSizeChanged(self, nw, nh) end
+    end
+    function f:ClearAllPoints() self.at = nil end
+    function f:SetPoint(point, onto, _, x, y) self.at = { point, onto, x, y } end
+    function f:GetPoint() if self.at then return self.at[1], self.at[2] end end
+    function f:GetLeft() return self.at and self.at[3] end
+    function f:GetTop() return self.at and self.at[4] end
+    --- where its top left corner is on the screen, in the screen's own units
+    function f:Corner() return self.at[3] * self.scale, self.at[4] * self.scale end
+    f:SetPoint("TOPLEFT", at or UIParent, "BOTTOMLEFT", 100, 700)
+    return f
+end
+
+--- The screen, w x h in UIParent's units, for fn; put back after, whatever fn does.
+local function onScreen(w, h, fn)
+    local was = _G.UIParent
+    _G.UIParent = { GetWidth = function() return w end, GetHeight = function() return h end }
+    local ok, err = pcall(fn)
+    _G.UIParent = was
+    if not ok then error(err, 0) end
+end
+
+local function near(a, b, msg)
+    if math.abs(a - b) > 0.001 then error(("%s: expected %.3f, got %.3f"):format(msg, b, a), 2) end
+end
+
+controlled("window size: kept, every window drawn at it where it stood, its saved place measured again, never "
+    .. "past the screen", function()
+    onScreen(1365, 768, function()                   -- a 16:9 screen at UI scale 1
+        local GK = boot()
+        GK.db.window = { x = 100, y = 700 }          -- the ledger moved there last session, at 100%
+        local ledger = ScaledWindow(792, 544)
+        GK.ScaleWindow(ledger, "window")
+        local sheet = ScaledWindow(400, 300)         -- one of the sheets, shut
+        sheet.shown = false
+        sheet:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
+        GK.ScaleWindow(sheet)
+        local hung = ScaledWindow(300, 200, ledger)  -- a sheet lying on the ledger, hung from it
+        GK.ScaleWindow(hung)
+        local letter = ScaledWindow(400, 300)
+        GK.ScaleWindow(letter, "letter")
+        eq(GK.WindowScale(), 1, "100% as installed")
+        eq(ledger.scale, 1, "...and the windows at it")
+
+        GK.SetWindowScale(120)
+        eq(GK.db.windowScale, 120, "kept for the account")
+        near(ledger.scale, 1.2, "the ledger")
+        near(sheet.scale, 1.2, "a sheet, shut")
+        near(hung.scale, 1.2, "a sheet on the ledger")
+        local l, t = ledger:Corner()
+        near(l, 100, "the ledger's left edge where it was")
+        near(t, 700, "...and its top")
+        near(GK.db.window.x * 1.2, 100, "its saved place, opened again at 120%, is where it stands")
+        near(GK.db.window.y * 1.2, 700, "...its top too")
+        eq(sheet.at[1], "CENTER", "a shut sheet keeps its own place")
+        eq(hung.at[2], ledger, "a sheet on the ledger stays hung from it")
+
+        GK.SetWindowScale(150)
+        near(sheet.scale, 1.5, "a sheet that fits: 150%")
+        near(ledger.scale, 768 / (544 + 40), "the ledger: as big as the screen holds it, its tabs too")
+        assert(ledger.h * ledger.scale + 40 <= 768 + 0.001, "the ledger fits on the screen")
+        l, t = ledger:Corner()
+        near(l, 100, "the corner kept again")
+        near(t, 700, "...its top too")
+        letter:SetSize(400, 600)                     -- a letter grown to its words
+        near(letter.scale, 768 / (600 + 40), "a window grown past the screen is drawn smaller again")
+
+        GK.SetWindowScale(80)
+        near(ledger.scale, 0.8, "smaller, whatever the screen")
+        GK.SetWindowScale(100)
+        eq(GK.db.windowScale, nil, "100% is the default, nothing kept")
+        GK.SetWindowScale(1000)
+        eq(GK.db.windowScale, nil, "a size the setting does not offer is not kept")
+        GK.db.windowScale = 1000                     -- a saved file is data
+        eq(GK.WindowScale(), 1, "...nor drawn")
+    end)
+    onScreen(1000, 500, function()                   -- a screen too small for the ledger at 100%
+        local GK = boot()
+        local ledger = ScaledWindow(792, 544)
+        GK.ScaleWindow(ledger, "window")
+        GK.SetWindowScale(120)
+        eq(ledger.scale, 1, "bigger is taken back to 100% at most, never below it")
+    end)
+end, {
+    { "the corner kept", '            f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l * k, t * k)', "", "Core/Core.lua" },
+    { "the saved place", "            pos.x, pos.y = pos.x * k, pos.y * k", "", "Core/Core.lua" },
+    { "the screen", "        return math.max(1, math.min(want, fit))", "        return want", "Core/Core.lua" },
+    { "never below 100%", "        return math.max(1, math.min(want, fit))", "        return math.min(want, fit)",
+      "Core/Core.lua" },
+    { "a window that grows", '        f:HookScript("OnSizeChanged", Rescale)', "", "Core/Core.lua" },
+    { "hung from another", "(onto == nil or onto == UIParent)", "true", "Core/Core.lua" },
+    { "only what is offered", "            if p == pct then offered = true end", "            offered = true",
+      "Core/Core.lua" },
+})
+
+test("settings: Window size under Theme, 80% to 150%, and a pick redraws the windows", function()
+    onScreen(1365, 768, function()
+        local GK, chapters, Find = bootSettings()
+        local cell, ch = Find("windowScale")
+        eq(ch.name, "Appearance")
+        local labels = {}
+        for _, r in ipairs(ch.rows) do labels[#labels + 1] = r.label or "-" end
+        eq(labels[1] .. ", " .. labels[2], "Theme, Window size", "under Theme")
+        local words = {}
+        for _, o in ipairs(cell.choices()) do words[#words + 1] = o[2] end
+        eq(table.concat(words, " "), "80% 90% 100% 110% 120% 130% 140% 150%")
+        eq(cell.text(), "100%", "as installed")
+        local ledger = ScaledWindow(792, 544)
+        GK.ScaleWindow(ledger, "window")
+        cell.set(130)
+        eq(GK.db.windowScale, 130)
+        near(ledger.scale, 1.3, "the ledger redrawn at it")
+        eq(cell.text(), "130%")
+        GK.db.windowScale = 1000
+        eq(cell.text(), "100%", "a size not offered reads as what is drawn")
+    end)
+end)
 
 say(("\n%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

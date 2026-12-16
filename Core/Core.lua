@@ -2037,6 +2037,80 @@ function GK.SetLook(name)
     for _, fn in ipairs(onLook) do fn() end
 end
 
+-- ---------------------------------------------------------------------------
+-- Window size (Settings, Appearance; #106): every window of ours bigger or smaller, its text with it. A player
+-- could "barely read the small text" (CurseForge, 2026-12-05), and most of ours is 10 or 11 points. The window
+-- is scaled, not the font: the pages are laid out to fit their words, and bigger words alone would run past them.
+-- The ledger, the letter and every sheet (Letters.lua's SheetFrame); a window hung from one of them, as the kill
+-- order's poster is, grows with it. Not the splashes, toasts and letter icon: Arrange on screen places those.
+-- ---------------------------------------------------------------------------
+GK.WINDOW_SIZES = { 80, 90, 100, 110, 120, 130, 140, 150 }   -- in percent, as the setting offers them
+do
+    local SCREEN_ROOM = 40       -- kept free around a window grown to the screen: the ledger's tabs hang 36 below it
+    local scaled = {}            -- [window] = the key LibForever keeps its place under in GK.db, or false
+
+    --- The size picked, as a scale: 1 for 100 %, and for anything the setting does not offer (a saved file is data).
+    function GK.WindowScale()
+        local pct = GK.db and tonumber(GK.db.windowScale)
+        for _, p in ipairs(GK.WINDOW_SIZES) do
+            if p == pct then return p / 100 end
+        end
+        return 1
+    end
+
+    --- What f is drawn at: the size picked, but never bigger than the screen holds it whole. Only what was grown
+    --- is taken back, and never below 100 %: on a small screen a window stays as it was before the setting.
+    local function ScaleFor(f)
+        local want = GK.WindowScale()
+        if want <= 1 then return want end
+        local w, h = f:GetWidth(), f:GetHeight()
+        local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+        if not (w and h and sw and sh) or w <= 0 or h <= 0 or sw <= 0 or sh <= 0 then return want end
+        local fit = math.min(sw / (w + SCREEN_ROOM), sh / (h + SCREEN_ROOM))
+        return math.max(1, math.min(want, fit))
+    end
+
+    --- Draw f at its size again. Shown, it keeps its top left corner where it is on the screen; one hung from
+    --- another window of ours (a sheet on the ledger) keeps its hold, which grows with both. The place LibForever
+    --- saved for it is in the window's own units (Windows.lua, OnDragStop), so it is measured again at the new size.
+    local function Rescale(f)
+        local s = ScaleFor(f)
+        local old = f:GetScale() or 1
+        if math.abs(old - s) < 0.001 then return end
+        local k = old / s
+        local _, onto = f:GetPoint(1)
+        local l, t = f:GetLeft(), f:GetTop()
+        f:SetScale(s)
+        if f:IsShown() and l and t and (onto == nil or onto == UIParent) then
+            f:ClearAllPoints()
+            f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l * k, t * k)
+        end
+        local pos = scaled[f] and GK.db[scaled[f]]
+        if type(pos) == "table" and tonumber(pos.x) and tonumber(pos.y) then
+            pos.x, pos.y = pos.x * k, pos.y * k
+        end
+    end
+
+    --- Keep a new window at the size picked, and whenever its own size changes (the ledger folded, a letter grown
+    --- to its words). key: where LibForever keeps its place in GK.db (LIB.RegisterWindow's key), if it has one.
+    --- Made at the size picked, so a place saved last session, at that size, stays as it is.
+    function GK.ScaleWindow(f, key)
+        scaled[f] = key or false
+        f:SetScale(ScaleFor(f))
+        f:HookScript("OnSizeChanged", Rescale)
+    end
+
+    --- The setting: keep the size picked (in percent, one the setting offers; nil is 100 %) and redraw every window.
+    function GK.SetWindowScale(pct)
+        local offered = false
+        for _, p in ipairs(GK.WINDOW_SIZES) do
+            if p == pct then offered = true end
+        end
+        GK.db.windowScale = (offered and pct ~= 100) and pct or nil
+        for f in pairs(scaled) do Rescale(f) end
+    end
+end
+
 -- A button with words on it, in the skin's own: in classic the game's bronze one (GK.BUTTON), as the friends
 -- window has; on parchment the old red of UIPanelButtonTemplate, its own three pieces of the old files over
 -- the bronze one's, which wait unseen. The ink boxes on the letter were "basically bare border ... flatt og

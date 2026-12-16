@@ -4001,6 +4001,7 @@ local function Build()
     end
     win:Hide()
     if LIB.RegisterWindow then LIB.RegisterWindow(win, GK.db, "window") end
+    GK.ScaleWindow(win, "window")                    -- at the Window size picked, its place measured at it (Core.lua)
     win:HookScript("OnShow", function() Refresh() end)
     -- a sheet opened on the ledger (a note, a kill order, the who-picker) closes with it (Letters.lua); a
     -- card pinned from outside goes too, a look at one player: opened again, the page is as it was
