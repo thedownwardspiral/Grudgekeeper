@@ -3971,6 +3971,10 @@ local function Build()
             GK.OpenLetters()
         end
     end)
+    -- the War Map (UI/WarMap.lua), left of the letters
+    win.warMap = TitleButton("button_map", win.letters, function()
+        return { "War Map", "Your fights on the map. Each new kill, assist and death becomes a tile where it happened." }
+    end, function() GK.ToggleWarMap() end)
     -- the count: a small blood-red disc on its corner, while letters wait unread
     local count = CreateFrame("Frame", nil, win.letters)
     count:SetSize(14, 14)

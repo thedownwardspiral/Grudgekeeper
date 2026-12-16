@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **War Map.** See your fights on the map: each new kill, assist and death becomes a tile where it happened, and the page shows where you fight most. Open it with the map button at the top of the Grudgekeeper window, or type /grudge map.
+
 ## 1.17.3
 
 - **Where it happened.** Public kill orders now show the zone where the target killed you or a guildmate, and how long ago. The card also shows when the order was posted. Orders from players on an older version show only when they were posted.

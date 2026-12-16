@@ -256,7 +256,7 @@ function M.boot(opts)
 
     local GK = {}
     for _, file in ipairs({ "Core/Core.lua", "Core/Alts.lua", "Core/Notes.lua", "Core/Import.lua", "Core/Public.lua",
-            "Core/PublicOrders.lua", "Core/PublicScores.lua" }) do
+            "Core/PublicOrders.lua", "Core/PublicScores.lua", "Core/WarRecord.lua" }) do
         M.loadFile(file, GK)
     end
     -- opts.ui: the ledger's side of the notes (NotesUI.lua), with stand-ins for the files it builds on

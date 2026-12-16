@@ -35,6 +35,7 @@ Core\Import.lua
 Core\Public.lua
 Core\PublicOrders.lua
 Core\PublicScores.lua
+Core\WarRecord.lua
 UI\Letters.lua
 UI\Notice.lua
 Effects\Effects.lua
@@ -62,6 +63,7 @@ UI\PublicBoard.lua
 UI\Inspect.lua
 UI\MapPins.lua
 UI\MapPins.xml
+UI\WarMap.lua
 UI\Options.lua
 # the test panel (/grudge debug) and the store page's pictures (/grudge shots): ours, not in the download
 #@do-not-package@

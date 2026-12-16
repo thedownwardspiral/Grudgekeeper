@@ -9528,5 +9528,111 @@ end, {
     { "the heading once", "                head = nil\n", "", "UI/Window.lua" },
 })
 
+-- ---------------------------------------------------------------------------
+-- The War Map's record (Core/WarRecord.lua): where each new fight was
+-- ---------------------------------------------------------------------------
+--- A client standing at map m, x, y (0..1); m nil is indoors, where the game gives no position.
+local function standAt(LIB, m, x, y)
+    LIB.MyPosition = function()
+        if not m then return nil end
+        return m, x, y
+    end
+end
+
+controlled("war map: a kill and an assist keep the spot you stood on; indoors a fight keeps none", function()
+    local GK, LIB = boot()
+    standAt(LIB, 1434, 0.4123, 0.6)
+    GK.AddLog({ k = "K", t = time(), n = GANK, c = "ROGUE", l = 60, z = "Stranglethorn Vale" })
+    local f = GK.WarStore().f
+    eq(#f, 1, "one fight kept")
+    eq(f[1].m, 1434, "its map")
+    eq(f[1].x, 412, "x in thousandths")
+    eq(f[1].y, 600, "y in thousandths")
+    eq(f[1].z, "Stranglethorn Vale", "its zone")
+    standAt(LIB, nil)
+    GK.AddLog({ k = "A", t = time(), n = GANK, c = "ROGUE", l = 60, z = "Stranglethorn Vale" })
+    eq(#f, 2, "the assist kept too")
+    eq(f[2].m, nil, "indoors: no spot")
+    eq(f[2].k, "A", "an assist")
+end, {
+    { "the log's hook", "    if GK.WarAdd then GK.WarAdd(e) end", "", "Core/Core.lua" },
+    { "rounded to thousandths", "    return m, math.floor(x * 1000 + 0.5), math.floor(y * 1000 + 0.5)",
+      "    return m, x, y", "Core/WarRecord.lua" },
+})
+
+controlled("war map: a death keeps where you died, not where you stand when the recap comes", function()
+    local GK, LIB = boot()
+    standAt(LIB, 1434, 0.5, 0.5)
+    LIB.fire("PLAYER_DEAD")
+    standAt(LIB, 1434, 0.9, 0.9)          -- released: the ghost at the graveyard
+    GK.AddLog({ k = "D", t = time(), n = GANK, c = "ROGUE", l = 60, z = "Stranglethorn Vale" })
+    local row = GK.WarStore().f[1]
+    eq(row.x, 500, "where you died")
+    -- long after, a death reads no old spot: it keeps none
+    LIB.fire("PLAYER_DEAD")
+    W.advance(60)
+    GK.AddLog({ k = "D", t = time(), n = GANK, c = "ROGUE", l = 60, z = "Stranglethorn Vale" })
+    eq(GK.WarStore().f[2].m, nil, "a minute later: no spot")
+end, {
+    { "the spot at PLAYER_DEAD", '    if e.k == "D" and deathSpot and GetTime() - deathSpot.at <= DEATH_SPOT_FOR then',
+      '    if e.k == "D" and false then', "Core/WarRecord.lua" },
+    { "only for a while", '    if e.k == "D" and deathSpot and GetTime() - deathSpot.at <= DEATH_SPOT_FOR then',
+      '    if e.k == "D" and deathSpot then', "Core/WarRecord.lua" },
+})
+
+controlled("war map: the record starts when it is first read, so older log rows stay older", function()
+    local GK, LIB = boot()
+    standAt(LIB, 1434, 0.5, 0.5)
+    W.advance(100)
+    local since = GK.WarStore().since
+    eq(since, time(), "started now")
+    W.advance(100)
+    GK.AddLog({ k = "K", t = time(), n = GANK, c = "ROGUE", l = 60, z = "Stranglethorn Vale" })
+    eq(GK.WarStore().since, since, "a fight doesn't move it")
+end, {
+    { "kept once set", '    if type(w.since) ~= "number" then w.since = time() end', "    w.since = time()",
+      "Core/WarRecord.lua" },
+})
+
+controlled("war map: tiles - a point's hex holds its middle, five heights, yours when kills and assists lead", function()
+    local GK = boot()
+    for _, R in ipairs({ 9, 24 }) do
+        local points = {}
+        for i = 0, 29 do for j = 0, 29 do points[#points + 1] = { i * 3.7 + 0.31, j * 2.9 + 0.17 } end end
+        for _, p in ipairs(points) do
+            local q, r = GK.WarHex(p[1], p[2], R)
+            local cx, cy = GK.WarHexCentre(q, r, R)
+            assert(math.sqrt((cx - p[1]) ^ 2 + (cy - p[2]) ^ 2) <= R + 1e-9, "a point lies within R of its hex's middle")
+            local q2, r2 = GK.WarHex(cx, cy, R)
+            eq(q2 .. "," .. r2, q .. "," .. r, "the middle is in its own hex")
+        end
+    end
+    eq(GK.WarLevel(1), 1)
+    eq(GK.WarLevel(3), 2)
+    eq(GK.WarLevel(6), 3)
+    eq(GK.WarLevel(10), 4)
+    eq(GK.WarLevel(15), 5)
+    eq(GK.WarLevel(40), 5, "no taller past 15")
+    eq(GK.WarOwner(2, 1, 3), "even")
+    eq(GK.WarOwner(2, 2, 3), "mine")
+    eq(GK.WarOwner(0, 1, 2), "theirs")
+    local rows = { { k = "K", x = 10, y = 10 }, { k = "D", x = 11, y = 10 }, { k = "A", x = 10, y = 11 },
+        { k = "K", x = 300, y = 300 }, { k = "D" } }
+    local tiles = GK.WarTiles(rows, 9, function(f) return f.x, f.y end, function(f) return f.k ~= "A" end)
+    local n, near = 0, nil
+    for _, t in pairs(tiles) do
+        n = n + 1
+        if #t.list == 2 then near = t end
+    end
+    eq(n, 2, "two tiles: the assist left out, the fight with no spot too")
+    eq(near.k + near.d + near.a, 2, "the near tile's two fights")
+end, {
+    { "the hex's rounding", "    if dq > dr and dq > ds then", "    if false then", "Core/WarRecord.lua" },
+    { "no minus zero", "    if rq == 0 then rq = 0 end", "", "Core/WarRecord.lua" },
+    { "stops at 15", "    if n >= 15 then return 5 end", "    if n >= 15 then return 6 end", "Core/WarRecord.lua" },
+    { "a tie is even", "    if k + a > d then return \"mine\" end", "    if k + a >= d then return \"mine\" end",
+      "Core/WarRecord.lua" },
+})
+
 say(("\n%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

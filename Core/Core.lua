@@ -192,6 +192,7 @@ local defaults = {
     altNudged = false,       -- the nudge about one Death Note was handled, on any character
     altView = "me",          -- the Grudges page's remembered view: "me" or "all"
     looks = {},              -- [player key] = race file and sex, "Scourge3": their race's face on cards (Sightings.lua)
+    warGrow = true,          -- the War Map's tiles grow taller where you fight more (UI/WarMap.lua, Growing tiles)
 }
 -- This character's own record.
 local charDefaults = {
@@ -1606,6 +1607,7 @@ function GK.AddLog(e)
     local log = GK.char.log
     table.insert(log, 1, e)
     for i = #log, MAX_LOG + 1, -1 do log[i] = nil end
+    if GK.WarAdd then GK.WarAdd(e) end         -- and where it was, for the War Map (WarRecord.lua)
 end
 
 --- The one who has killed you most: key and record, or nil.
@@ -1730,6 +1732,8 @@ SlashCmdList.GRUDGEKEEPER = function(msg)
         GK.ToggleWindow()
     elseif cmd == "orders" or cmd == "hitlist" then
         GK.OpenWindow(1)
+    elseif cmd == "map" or cmd == "war map" or cmd == "warmap" then
+        GK.ToggleWarMap()             -- the War Map (UI/WarMap.lua)
     elseif cmd == "board" or cmd == "leaderboard" then
         GK.OpenLedgerView("Leaderboard", "board")
     elseif cmd == "post" then
@@ -1802,6 +1806,8 @@ SlashCmdList.GRUDGEKEEPER = function(msg)
         GK.TestNewer()                -- a guildie with a newer Grudgekeeper, its line in chat (Debug.lua)
     elseif cmd == "debug public" and GK.PublicProbe then
         GK.PublicProbe()              -- the public board's checks one player can make alone (Debug.lua, #14)
+    elseif (cmd == "debug warmap" or cmd:match("^debug warmap ")) and GK.FakeWarMap then
+        GK.FakeWarMap(cmd:match("^debug warmap (%S+)"))  -- the War Map with made-up fights, kept in memory (Debug.lua)
     elseif cmd == "debug board" and GK.FakeBoard then
         GK.FakeBoard()                -- the public board filled with made-up players, nothing sent (Debug.lua)
     elseif cmd == "debug meter" then
