@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **War Map.** See your fights on the map: each new kill, assist and death becomes a tile where it happened, and the page shows where you fight most. Open it with the map button at the top of the Grudgekeeper window, or type /grudge map.
+- **War Map.** A new tab beside News shows every zone of Kalimdor and the Eastern Kingdoms as a painted hexagon. A zone is yours when your kills and assists there outnumber your deaths, and your fights from before the update count too. Click a zone to see your fights there, or type /grudge map to open it.
 
 ## 1.17.3
 

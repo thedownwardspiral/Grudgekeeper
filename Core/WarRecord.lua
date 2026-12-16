@@ -1,11 +1,11 @@
--- Grudgekeeper - the War Map's record: where each of your fights was. The War Map (UI/WarMap.lua) draws it.
+-- Grudgekeeper - the War Map's record: where each of your fights was, and who won each zone. The War Map
+-- (UI/WarMap.lua) draws it.
 -- Each kill, assist and death since this version keeps the spot you stood on: the map you were on and where on it,
 -- in thousandths (LIB.MyPosition, the same read the kill orders' sightings use). The log (Core.lua, GK.AddLog) keeps
--- only the zone and at most 200 rows, so a fight from before keeps no spot: it counts on the War Map's page and never
--- makes a tile ("Only on the page", the owner, 2026-12-16). Indoors, in an instance or wherever the game gives no
--- position, a fight is kept with no spot, the same way.
--- The map draws tiles on the hex grid of each continent's own art (GK.WarHex); a tile belongs to you when your kills
--- and assists there outnumber your deaths (GK.WarOwner).
+-- only the zone and at most 200 rows, so a fight from before keeps no spot - but a whole zone needs none: the War Map
+-- fills from the log on day one ("Yes, fill it", the owner, 2026-12-16). Indoors, in an instance or wherever the game
+-- gives no position, a fight is kept with no spot, the same way.
+-- A zone is won when your kills and assists there outnumber your deaths (GK.WarOwner).
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")
 
@@ -65,45 +65,38 @@ LIB.On("PLAYER_DEAD", function()
 end)
 
 -- ---------------------------------------------------------------------------
--- The hex grid (flat-topped hexes of radius R, in the map art's own pixels)
+-- The zones
 -- ---------------------------------------------------------------------------
-local SQ3 = math.sqrt(3)
 
-local function Round(v) return math.floor(v + 0.5) end
-
---- The hex a point falls in: axial q, r.
-function GK.WarHex(x, y, R)
-    local q = (2 / 3 * x) / R
-    local r = (-x / 3 + SQ3 / 3 * y) / R
-    local s = -q - r
-    local rq, rr, rs = Round(q), Round(r), Round(s)
-    local dq, dr, ds = math.abs(rq - q), math.abs(rr - r), math.abs(rs - s)
-    if dq > dr and dq > ds then
-        rq = -rr - rs
-    elseif dr > ds then
-        rr = -rq - rs
+--- Your fights for the War Map: the record's, and before it the log's (which kept only the zone). The made-up ones of
+--- /grudge debug warmap (Debug.lua) instead while they are on.
+function GK.WarFights()
+    if GK.warFake then return GK.warFake end
+    local w, out = GK.WarStore(), {}
+    for _, f in ipairs(w.f) do out[#out + 1] = f end
+    for _, e in ipairs(GK.char.log or {}) do
+        if (e.k == "K" or e.k == "A" or e.k == "D") and type(e.t) == "number" and e.t < w.since then
+            out[#out + 1] = e
+        end
     end
-    -- -0 and 0 are one hex, but not one key ("-0,0"): a tile would split in two
-    if rq == 0 then rq = 0 end
-    if rr == 0 then rr = 0 end
-    return rq, rr
+    return out
 end
 
---- A hex's middle.
-function GK.WarHexCentre(q, r, R)
-    return R * 1.5 * q, R * SQ3 * (r + q / 2)
+--- Whether a fight is from before the record: the log's, with no spot.
+function GK.WarOld(f)
+    return not GK.warFake and type(f.t) == "number" and f.t < GK.WarStore().since
 end
 
---- Who a tile belongs to in Your war: "mine" when your kills and assists there outnumber your deaths, "theirs" when
---- the deaths do, "even" for a tie.
+--- Who a zone belongs to: "mine" when your kills and assists there outnumber your deaths, "theirs" when the deaths
+--- do, "even" for a tie.
 function GK.WarOwner(k, a, d)
     if k + a > d then return "mine" end
     if d > k + a then return "theirs" end
     return "even"
 end
 
---- How tall a tile stands, in five steps: it stops growing at 15 fights, so a place with 40 fights is no taller
---- than one with 15 ("hvis noen har 20 kills et sted og et er 10m høy søyle", the owner, 2026-12-15).
+--- How deep a zone's colour goes, in five steps: it stops at 15 fights, so a zone with 40 is no deeper than one with
+--- 15 ("hvis noen har 20 kills et sted og et er 10m høy søyle", the owner, 2026-12-15).
 function GK.WarLevel(n)
     if n >= 15 then return 5 end
     if n >= 10 then return 4 end
@@ -112,26 +105,33 @@ function GK.WarLevel(n)
     return 1
 end
 
---- The fights in tiles: rows is a list of fights, spot(row) gives a fight's place on the map art (x, y) or nil,
---- keep(row) says whether it counts. Returns { [key] = { key, q, r, x, y, k, d, a, list = { row, ... } } }.
-function GK.WarTiles(rows, R, spot, keep)
+--- The fights by zone: zoneOf(row) gives a fight's zone or nil, keep(row) says whether it counts. Returns
+--- { [zone] = { k, d, a, n, lvl, own, list = { row, ... } newest first } }.
+function GK.WarZones(rows, zoneOf, keep)
     local out = {}
     for _, f in ipairs(rows) do
-        if not keep or keep(f) then
-            local x, y = spot(f)
-            if x then
-                local q, r = GK.WarHex(x, y, R)
-                local key = q .. "," .. r
-                local t = out[key]
-                if not t then
-                    local cx, cy = GK.WarHexCentre(q, r, R)
-                    t = { key = key, q = q, r = r, x = cx, y = cy, k = 0, d = 0, a = 0, list = {} }
-                    out[key] = t
-                end
-                if f.k == "K" then t.k = t.k + 1 elseif f.k == "D" then t.d = t.d + 1 else t.a = t.a + 1 end
-                t.list[#t.list + 1] = f
+        local z = (not keep or keep(f)) and zoneOf(f)
+        if z then
+            local t = out[z]
+            if not t then
+                t = { k = 0, d = 0, a = 0, list = {} }
+                out[z] = t
             end
+            if f.k == "K" then t.k = t.k + 1 elseif f.k == "D" then t.d = t.d + 1 else t.a = t.a + 1 end
+            t.list[#t.list + 1] = f
         end
     end
+    for _, t in pairs(out) do
+        t.n = #t.list
+        t.lvl = GK.WarLevel(t.n)
+        t.own = GK.WarOwner(t.k, t.a, t.d)
+        table.sort(t.list, function(p, q) return (p.t or 0) > (q.t or 0) end)
+    end
     return out
+end
+
+--- How many more kills or assists win a zone: 0 when it is yours, 1 in a zone you never fought in.
+function GK.WarNeed(t)
+    if not t then return 1 end
+    return math.max(0, t.d - (t.k + t.a) + 1)
 end

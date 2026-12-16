@@ -9594,44 +9594,67 @@ end, {
       "Core/WarRecord.lua" },
 })
 
-controlled("war map: tiles - a point's hex holds its middle, five heights, yours when kills and assists lead", function()
-    local GK = boot()
-    for _, R in ipairs({ 9, 24 }) do
-        local points = {}
-        for i = 0, 29 do for j = 0, 29 do points[#points + 1] = { i * 3.7 + 0.31, j * 2.9 + 0.17 } end end
-        for _, p in ipairs(points) do
-            local q, r = GK.WarHex(p[1], p[2], R)
-            local cx, cy = GK.WarHexCentre(q, r, R)
-            assert(math.sqrt((cx - p[1]) ^ 2 + (cy - p[2]) ^ 2) <= R + 1e-9, "a point lies within R of its hex's middle")
-            local q2, r2 = GK.WarHex(cx, cy, R)
-            eq(q2 .. "," .. r2, q .. "," .. r, "the middle is in its own hex")
-        end
-    end
+controlled("war map: zones - won when kills and assists lead, five depths, what it takes, the log fills it", function()
+    local GK, LIB = boot()
     eq(GK.WarLevel(1), 1)
     eq(GK.WarLevel(3), 2)
     eq(GK.WarLevel(6), 3)
     eq(GK.WarLevel(10), 4)
     eq(GK.WarLevel(15), 5)
-    eq(GK.WarLevel(40), 5, "no taller past 15")
+    eq(GK.WarLevel(40), 5, "no deeper past 15")
     eq(GK.WarOwner(2, 1, 3), "even")
     eq(GK.WarOwner(2, 2, 3), "mine")
     eq(GK.WarOwner(0, 1, 2), "theirs")
-    local rows = { { k = "K", x = 10, y = 10 }, { k = "D", x = 11, y = 10 }, { k = "A", x = 10, y = 11 },
-        { k = "K", x = 300, y = 300 }, { k = "D" } }
-    local tiles = GK.WarTiles(rows, 9, function(f) return f.x, f.y end, function(f) return f.k ~= "A" end)
-    local n, near = 0, nil
-    for _, t in pairs(tiles) do
+    local rows = { { k = "K", z = "Duskwood", t = 1 }, { k = "D", z = "Duskwood", t = 3 }, { k = "A", z = "Duskwood", t = 2 },
+        { k = "D", z = "Westfall", t = 4 }, { k = "K", z = "Nowhere", t = 5 } }
+    local function zoneOf(f) return f.z ~= "Nowhere" and f.z or nil end
+    local zones = GK.WarZones(rows, zoneOf)
+    eq(zones.Duskwood.n, 3, "three fights in Duskwood")
+    eq(zones.Duskwood.own, "mine", "a kill and an assist against a death: won")
+    eq(zones.Duskwood.list[1].t, 3, "the newest first")
+    eq(zones.Westfall.own, "theirs", "only a death: lost")
+    eq(zones.Nowhere, nil, "a fight off the map counts nowhere")
+    eq(GK.WarNeed(zones.Duskwood), 0, "won: nothing to do")
+    eq(GK.WarNeed(zones.Westfall), 2, "one death: two kills or assists to win it")
+    eq(GK.WarNeed(nil), 1, "a zone never fought in: the first wins it")
+    zones = GK.WarZones(rows, zoneOf, function(f) return f.k ~= "A" end)
+    eq(zones.Duskwood.own, "even", "the assist left out: a tie")
+    -- the record starts at the first fight it is given: the log's rows of the same fights don't count twice
+    standAt(LIB, 1434, 0.5, 0.5)
+    GK.AddLog({ k = "K", t = time(), n = GANK, c = "ROGUE", l = 60, z = "Stranglethorn Vale" })
+    W.advance(100)
+    local since = GK.WarStore().since
+    W.advance(100)
+    GK.AddLog({ k = "D", t = time(), n = GANK, c = "ROGUE", l = 60, z = "Duskwood" })
+    local fights = GK.WarFights()
+    local n, old = 0, 0
+    for _, f in ipairs(fights) do
         n = n + 1
-        if #t.list == 2 then near = t end
+        if GK.WarOld(f) then old = old + 1 end
     end
-    eq(n, 2, "two tiles: the assist left out, the fight with no spot too")
-    eq(near.k + near.d + near.a, 2, "the near tile's two fights")
+    assert(since > 0)
+    eq(n, 2, "both from the record, each once: the log's copies are not counted again")
+    eq(old, 0, "the record started at the first fight: nothing older")
 end, {
-    { "the hex's rounding", "    if dq > dr and dq > ds then", "    if false then", "Core/WarRecord.lua" },
-    { "no minus zero", "    if rq == 0 then rq = 0 end", "", "Core/WarRecord.lua" },
     { "stops at 15", "    if n >= 15 then return 5 end", "    if n >= 15 then return 6 end", "Core/WarRecord.lua" },
     { "a tie is even", "    if k + a > d then return \"mine\" end", "    if k + a >= d then return \"mine\" end",
       "Core/WarRecord.lua" },
+    { "newest first", "return (p.t or 0) > (q.t or 0)", "return (p.t or 0) < (q.t or 0)", "Core/WarRecord.lua" },
+    { "what it takes", "return math.max(0, t.d - (t.k + t.a) + 1)", "return math.max(0, t.d - (t.k + t.a))",
+      "Core/WarRecord.lua" },
+})
+
+controlled("war map: a log row from before the record counts, once", function()
+    local GK = boot({ char = { log = {
+        { k = "K", t = 100, n = "Grimbold Ashfist-Realm", c = "WARRIOR", l = 60, z = "Duskwood" },
+        { k = "D", t = 200, n = "Grimbold Ashfist-Realm", c = "WARRIOR", l = 60, z = "Duskwood" },
+        { k = "S", t = 300, z = "Duskwood" } } } })
+    local fights = GK.WarFights()
+    eq(#fights, 2, "the kill and the death; not a row of another kind")
+    eq(GK.WarOld(fights[1]), true, "from before the War Map")
+end, {
+    { "older rows read", "and e.t < w.since then", "and e.t < 0 then", "Core/WarRecord.lua" },
+    { "only fights", '(e.k == "K" or e.k == "A" or e.k == "D")', "true", "Core/WarRecord.lua" },
 })
 
 say(("\n%d passed, %d failed"):format(passed, failed))

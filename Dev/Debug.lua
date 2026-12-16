@@ -1519,8 +1519,8 @@ end
 -- ---------------------------------------------------------------------------
 -- /grudge debug warmap: the War Map with made-up fights, to see it before you have fought anywhere since the update.
 -- They are kept in memory only (GK.warFake): nothing is saved or sent, and a /reload or "off" puts yours back.
---   /grudge debug warmap         fights in some of this continent's zones, played as a replay
---   /grudge debug warmap fight   one more made-up fight where you stand, landing as a new fight does
+--   /grudge debug warmap         fights in some of this continent's zones
+--   /grudge debug warmap fight   one more made-up fight where you stand, counted as a new fight is
 --   /grudge debug warmap off     your own fights again
 -- ---------------------------------------------------------------------------
 do
@@ -1587,10 +1587,6 @@ do
         end
         if arg == "fight" then
             local m, x, y = GK.WarSpot()
-            if not m then
-                print(GK.TAG .. ": the game gives no position here, so this fight would get no tile.")
-                return
-            end
             if not GK.warFake then GK.warFake = CopyTable(GK.WarStore().f) end
             local row = Row(time(), m, x, y, GK.Zone())
             GK.warFake[#GK.warFake + 1] = row
@@ -1607,6 +1603,6 @@ do
         if GK.WarMapChanged then GK.WarMapChanged() end
         print(("%s: %d made-up fights on the War Map, in memory only. /grudge debug warmap fight adds one where you "
             .. "stand; /grudge debug warmap off shows your own again."):format(GK.TAG, #rows))
-        GK.OpenWarMap(true)
+        GK.OpenWarMap()
     end
 end
