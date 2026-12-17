@@ -9905,5 +9905,127 @@ test("settings: Window size under Theme, 80% to 150%, and a pick redraws the win
     end)
 end)
 
+-- ---------------------------------------------------------------------------
+-- The War Map's record (Core/WarRecord.lua): where each new fight was
+-- ---------------------------------------------------------------------------
+--- A client standing at map m, x, y (0..1); m nil is indoors, where the game gives no position.
+local function standAt(LIB, m, x, y)
+    LIB.MyPosition = function()
+        if not m then return nil end
+        return m, x, y
+    end
+end
+
+controlled("war map: a kill and an assist keep the spot you stood on; indoors a fight keeps none", function()
+    local GK, LIB = boot()
+    standAt(LIB, 1434, 0.4123, 0.6)
+    GK.AddLog({ k = "K", t = time(), n = GANK, c = "ROGUE", l = 60, z = "Stranglethorn Vale" })
+    local f = GK.WarStore().f
+    eq(#f, 1, "one fight kept")
+    eq(f[1].m, 1434, "its map")
+    eq(f[1].x, 412, "x in thousandths")
+    eq(f[1].y, 600, "y in thousandths")
+    eq(f[1].z, "Stranglethorn Vale", "its zone")
+    standAt(LIB, nil)
+    GK.AddLog({ k = "A", t = time(), n = GANK, c = "ROGUE", l = 60, z = "Stranglethorn Vale" })
+    eq(#f, 2, "the assist kept too")
+    eq(f[2].m, nil, "indoors: no spot")
+    eq(f[2].k, "A", "an assist")
+end, {
+    { "the log's hook", "    if GK.WarAdd then GK.WarAdd(e) end", "", "Core/Core.lua" },
+    { "rounded to thousandths", "    return m, math.floor(x * 1000 + 0.5), math.floor(y * 1000 + 0.5)",
+      "    return m, x, y", "Core/WarRecord.lua" },
+})
+
+controlled("war map: a death keeps where you died, not where you stand when the recap comes", function()
+    local GK, LIB = boot()
+    standAt(LIB, 1434, 0.5, 0.5)
+    LIB.fire("PLAYER_DEAD")
+    standAt(LIB, 1434, 0.9, 0.9)          -- released: the ghost at the graveyard
+    GK.AddLog({ k = "D", t = time(), n = GANK, c = "ROGUE", l = 60, z = "Stranglethorn Vale" })
+    local row = GK.WarStore().f[1]
+    eq(row.x, 500, "where you died")
+    -- long after, a death reads no old spot: it keeps none
+    LIB.fire("PLAYER_DEAD")
+    W.advance(60)
+    GK.AddLog({ k = "D", t = time(), n = GANK, c = "ROGUE", l = 60, z = "Stranglethorn Vale" })
+    eq(GK.WarStore().f[2].m, nil, "a minute later: no spot")
+end, {
+    { "the spot at PLAYER_DEAD", '    if e.k == "D" and deathSpot and GetTime() - deathSpot.at <= DEATH_SPOT_FOR then',
+      '    if e.k == "D" and false then', "Core/WarRecord.lua" },
+    { "only for a while", '    if e.k == "D" and deathSpot and GetTime() - deathSpot.at <= DEATH_SPOT_FOR then',
+      '    if e.k == "D" and deathSpot then', "Core/WarRecord.lua" },
+})
+
+controlled("war map: the record starts when it is first read, so older log rows stay older", function()
+    local GK, LIB = boot()
+    standAt(LIB, 1434, 0.5, 0.5)
+    W.advance(100)
+    local since = GK.WarStore().since
+    eq(since, time(), "started now")
+    W.advance(100)
+    GK.AddLog({ k = "K", t = time(), n = GANK, c = "ROGUE", l = 60, z = "Stranglethorn Vale" })
+    eq(GK.WarStore().since, since, "a fight doesn't move it")
+end, {
+    { "kept once set", '    if type(w.since) ~= "number" then w.since = time() end', "    w.since = time()",
+      "Core/WarRecord.lua" },
+})
+
+controlled("war map: zones - won when kills and assists lead, what it takes, the log fills it", function()
+    local GK, LIB = boot()
+    eq(GK.WarOwner(2, 1, 3), "even")
+    eq(GK.WarOwner(2, 2, 3), "mine")
+    eq(GK.WarOwner(0, 1, 2), "theirs")
+    local rows = { { k = "K", z = "Duskwood", t = 1 }, { k = "D", z = "Duskwood", t = 3 }, { k = "A", z = "Duskwood", t = 2 },
+        { k = "D", z = "Westfall", t = 4 }, { k = "K", z = "Nowhere", t = 5 } }
+    local function zoneOf(f) return f.z ~= "Nowhere" and f.z or nil end
+    local zones = GK.WarZones(rows, zoneOf)
+    eq(zones.Duskwood.n, 3, "three fights in Duskwood")
+    eq(zones.Duskwood.own, "mine", "a kill and an assist against a death: won")
+    eq(zones.Duskwood.list[1].t, 3, "the newest first")
+    eq(zones.Westfall.own, "theirs", "only a death: lost")
+    eq(zones.Nowhere, nil, "a fight off the map counts nowhere")
+    eq(GK.WarNeed(zones.Duskwood), 0, "won: nothing to do")
+    eq(GK.WarNeed(zones.Westfall), 2, "one death: two kills or assists to win it")
+    eq(GK.WarNeed(nil), 1, "a zone never fought in: the first wins it")
+    zones = GK.WarZones(rows, zoneOf, function(f) return f.k ~= "A" end)
+    eq(zones.Duskwood.own, "even", "the assist left out: a tie")
+    -- the record starts at the first fight it is given: the log's rows of the same fights don't count twice
+    standAt(LIB, 1434, 0.5, 0.5)
+    GK.AddLog({ k = "K", t = time(), n = GANK, c = "ROGUE", l = 60, z = "Stranglethorn Vale" })
+    W.advance(100)
+    local since = GK.WarStore().since
+    W.advance(100)
+    GK.AddLog({ k = "D", t = time(), n = GANK, c = "ROGUE", l = 60, z = "Duskwood" })
+    local fights = GK.WarFights()
+    local n, old = 0, 0
+    for _, f in ipairs(fights) do
+        n = n + 1
+        if GK.WarOld(f) then old = old + 1 end
+    end
+    assert(since > 0)
+    eq(n, 2, "both from the record, each once: the log's copies are not counted again")
+    eq(old, 0, "the record started at the first fight: nothing older")
+end, {
+    { "a tie is even", "    if k + a > d then return \"mine\" end", "    if k + a >= d then return \"mine\" end",
+      "Core/WarRecord.lua" },
+    { "newest first", "return (p.t or 0) > (q.t or 0)", "return (p.t or 0) < (q.t or 0)", "Core/WarRecord.lua" },
+    { "what it takes", "return math.max(0, t.d - (t.k + t.a) + 1)", "return math.max(0, t.d - (t.k + t.a))",
+      "Core/WarRecord.lua" },
+})
+
+controlled("war map: a log row from before the record counts, once", function()
+    local GK = boot({ char = { log = {
+        { k = "K", t = 100, n = "Grimbold Ashfist-Realm", c = "WARRIOR", l = 60, z = "Duskwood" },
+        { k = "D", t = 200, n = "Grimbold Ashfist-Realm", c = "WARRIOR", l = 60, z = "Duskwood" },
+        { k = "S", t = 300, z = "Duskwood" } } } })
+    local fights = GK.WarFights()
+    eq(#fights, 2, "the kill and the death; not a row of another kind")
+    eq(GK.WarOld(fights[1]), true, "from before the War Map")
+end, {
+    { "older rows read", "and e.t < w.since then", "and e.t < 0 then", "Core/WarRecord.lua" },
+    { "only fights", '(e.k == "K" or e.k == "A" or e.k == "D")', "true", "Core/WarRecord.lua" },
+})
+
 say(("\n%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

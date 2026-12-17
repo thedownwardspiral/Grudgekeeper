@@ -1515,3 +1515,129 @@ do
 
     LIB.On("PLAYER_LOGOUT", PutBack)
 end
+
+-- ---------------------------------------------------------------------------
+-- /grudge debug warmap: the War Map with made-up fights, to see it before you have fought anywhere since the update.
+-- They are kept in memory only (GK.warFake): nothing is saved or sent, and a /reload or "off" puts yours back.
+--   /grudge debug warmap         fights in some of this continent's zones
+--   /grudge debug warmap fight   one more made-up fight where you stand, counted as a new fight is
+--   /grudge debug warmap off     your own fights again
+-- ---------------------------------------------------------------------------
+do
+    -- made-up enemies, no real player's name
+    local FOES = { { "Grimbold Ashfist", "WARRIOR" }, { "Vexa Nightbloom", "MAGE" }, { "Torvak Stonebrow", "PALADIN" },
+        { "Lyssa Emberwake", "PRIEST" }, { "Dorn Ironhollow", "HUNTER" }, { "Mirelle Duskthorn", "ROGUE" },
+        { "Kazrek Bonegrin", "WARLOCK" }, { "Sable Frostvein", "DRUID" }, { "Hadrik Coalbeard", "SHAMAN" },
+        { "Yzolde Ravenmere", "ROGUE" }, { "Brakka Thornhide", "WARRIOR" }, { "Quillan Ashvale", "MAGE" } }
+    local KINDS = { "K", "K", "K", "K", "A", "A", "D", "D", "D" }
+
+    local function Row(t, m, x, y, zone)
+        local foe = FOES[math.random(#FOES)]
+        return { t = t, k = KINDS[math.random(#KINDS)], n = GK.KeyOf(foe[1]), c = foe[2], l = math.random(40, 60),
+            z = zone, m = m, x = x, y = y }
+    end
+
+    --- A spot inside the zone: the continent's own map says the point is in it.
+    local function SpotIn(cont, zone)
+        local ok, minX, maxX, minY, maxY = pcall(C_Map.GetMapRectOnMap, zone.mapID, cont)
+        if not (ok and minX) then return nil end
+        for _ = 1, 12 do
+            local x, y = 0.2 + math.random() * 0.6, 0.2 + math.random() * 0.6
+            local okAt, at = pcall(C_Map.GetMapInfoAtPosition, cont, minX + x * (maxX - minX), minY + y * (maxY - minY))
+            if okAt and at and at.mapID == zone.mapID then return x, y end
+        end
+        return nil
+    end
+
+    local function Fill()
+        local m = LIB.MapId and LIB.MapId()
+        local cont = m
+        for _ = 1, 8 do
+            local info = cont and C_Map.GetMapInfo(cont)
+            if not info or info.mapType == 2 then break end
+            cont = info.parentMapID
+        end
+        cont = cont or 1415
+        local ok, zones = pcall(C_Map.GetMapChildrenInfo, cont, 3, false)
+        if not (ok and type(zones) == "table" and #zones > 0) then return nil end
+        local rows, now = {}, time()
+        for _ = 1, math.min(9, #zones) do
+            local zone = table.remove(zones, math.random(#zones))
+            for _ = 1, math.random(2, 3) do
+                local x, y = SpotIn(cont, zone)
+                if x then
+                    for _ = 1, math.random(2, 14) do
+                        local fx = math.floor((x + (math.random() - 0.5) * 0.08) * 1000)
+                        local fy = math.floor((y + (math.random() - 0.5) * 0.08) * 1000)
+                        rows[#rows + 1] = Row(now - math.random(0, 40 * 86400), zone.mapID, fx, fy, zone.name)
+                    end
+                end
+            end
+        end
+        table.sort(rows, function(p, q) return p.t < q.t end)
+        return rows
+    end
+
+    -- Made-up guildmates for the War Map's Guild view: each holds a piece of ground, one dies a lot in Duskwood
+    local FAKE_GUILD = {
+        { "Brannoc", "WARRIOR", { 1436, 1431, 1434 } }, { "Selwyn", "PRIEST", { 1426, 1432 } },
+        { "Tamsin", "HUNTER", { 1417, 1424, 1425 } }, { "Orrik", "SHAMAN", { 1411, 1413, 1412 } },
+        { "Ylva", "ROGUE", { 1440, 1442 } },
+    }
+    local function FakeGuild()
+        local g, now = {}, time()
+        for i, m in ipairs(FAKE_GUILD) do
+            local e = { z = {}, wid = GK.WeekId(), c = m[2], at = now, said = true }
+            for j, id in ipairs(m[3]) do
+                local k = 4 + (i * 3 + j * 5) % 9
+                e.z[id] = { k = k, d = j, wk = math.floor(k / 2), wd = 0, f = now - 86400 * (i + j) }
+            end
+            g[m[1]] = e
+        end
+        g.Selwyn.z[1431] = { k = 0, d = 9, wk = 0, wd = 3 }
+        return g
+    end
+
+    -- Made-up players on your faction for the War Map's Public view: this week's kills and assists, some in the made-up
+    -- guild's zones, so the two views differ
+    local FAKE_PUBLIC = {
+        { "Aldric Vane", "PALADIN", { [1436] = 14, [1433] = 6 } }, { "Mora Quickfen", "ROGUE", { [1431] = 9, [1434] = 4 } },
+        { "Tobin Hearthgrove", "HUNTER", { [1426] = 11 } }, { "Elsabet Wren", "MAGE", { [1417] = 7, [1424] = 12 } },
+        { "Garrick Stonefold", "WARRIOR", { [1411] = 5, [1413] = 8, [1440] = 3 } },
+        { "Ines Marlowe", "PRIEST", { [1442] = 6 } }, { "Corwin Ashby", "WARLOCK", { [1432] = 10, [1436] = 9 } },
+        { "Fenna Larkspur", "DRUID", { [1412] = 4, [1425] = 7 } },
+    }
+    local function FakePublic()
+        local p, now = {}, time()
+        for i, m in ipairs(FAKE_PUBLIC) do p[m[1]] = { c = m[2], z = m[3], f = now - 3600 * i } end
+        return p
+    end
+
+    function GK.FakeWarMap(arg)
+        if arg == "off" then
+            GK.warFake, GK.warFakeGuild, GK.warFakePublic = nil, nil, nil
+            if GK.WarMapChanged then GK.WarMapChanged() end
+            print(GK.TAG .. ": the War Map shows your own fights again.")
+            return
+        end
+        if arg == "fight" then
+            local m, x, y = GK.WarSpot()
+            if not GK.warFake then GK.warFake = CopyTable(GK.WarStore().f) end
+            local row = Row(time(), m, x, y, GK.Zone())
+            GK.warFake[#GK.warFake + 1] = row
+            GK.OpenWarMap()
+            LIB.Fire("GK_WAR_FIGHT", row)
+            return
+        end
+        local rows = Fill()
+        if not rows or #rows == 0 then
+            print(GK.TAG .. ": no zones found on this continent for made-up fights.")
+            return
+        end
+        GK.warFake, GK.warFakeGuild, GK.warFakePublic = rows, FakeGuild(), FakePublic()
+        if GK.WarMapChanged then GK.WarMapChanged() end
+        print(("%s: %d made-up fights on the War Map, in memory only. /grudge debug warmap fight adds one where you "
+            .. "stand; /grudge debug warmap off shows your own again."):format(GK.TAG, #rows))
+        GK.OpenWarMap()
+    end
+end

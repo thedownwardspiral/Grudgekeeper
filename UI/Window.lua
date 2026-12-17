@@ -43,6 +43,11 @@ local FX, FY, FGAP, FB = 20, 34, 16, 14
 local OPEN = { W = 2 * FX + 2 * PAGE_W + FGAP, H = FY + PAGE_H + FB, x = FX, y = FY }    -- 792 x 544
 OPEN.x2 = FX + PAGE_W + FGAP                         -- where the right-hand page starts
 local FOLDED = { W = 2 * FX + PAGE_W, H = OPEN.H, x = FX, y = FY, x2 = FX }               -- 408 x 544
+-- A page with a body of its own (def.body, the War Map): one body over both pages, wider than the book, never folded.
+-- Its body is BODY_W x PAGE_H, at FX, FY (GK.LedgerBodySize).
+local BODY_W = 968
+local WIDE = { W = 2 * FX + BODY_W, H = OPEN.H, x = FX, y = FY, x2 = FX }                       -- 1008 x 544
+function GK.LedgerBodySize() return BODY_W, PAGE_H end
 -- Rows of 38 with a faint stripe on every other one, as previewed (2026-11-06): 32 with a ruled line under
 -- each read as a column of text. Nine fit between the headings and the page arrows at the foot; a page with no
 -- heading row has room for ten (ListFrame).
@@ -247,8 +252,14 @@ local function TextWidth(fs)
     return w or fs:GetStringWidth() or 0
 end
 
--- folded, but never under the settings: they need both pages
-local function Folded() return GK.db and GK.db.ledgerFolded == true and not settingsOn end
+--- The page up, when it brings a body of its own (def.body) and the settings are not over it.
+local function Body()
+    local def = GK.LedgerPages[tab]
+    return def and def.body and not settingsOn and def or nil
+end
+
+-- folded, but never under the settings: they need both pages; nor on a page with a body of its own
+local function Folded() return GK.db and GK.db.ledgerFolded == true and not settingsOn and not Body() end
 
 -- ---------------------------------------------------------------------------
 -- What each page lists. An item: { key, name, short, shortest, painted, class, sub, rank, seal, face = { key, rf, sx, c }, c1, c2, wide,
@@ -3477,8 +3488,8 @@ local function PlaceTabs(folded)
 end
 
 local function Layout()
-    local folded = Folded()
-    local b = folded and FOLDED or OPEN
+    local folded, body = Folded(), Body()
+    local b = body and WIDE or (folded and FOLDED or OPEN)
     win:SetSize(b.W, b.H)
     -- the skin's background: the parchment, or in classic the frame's own panel, as Guildhall has it. The
     -- settings are on that dark panel in either skin, with no inner frame (the owner's pick A, 2026-11-22)
@@ -3491,9 +3502,16 @@ local function Layout()
         win.sheet:SetTexCoord(0, 1, 0, 1)            -- an atlas before it leaves its corner of the art behind
         Tone(win.sheet)
     end
-    win.divider:SetShown(not folded)                 -- folded there is one page: nothing to divide
+    win.divider:SetShown(not folded and not body)    -- folded there is one page: nothing to divide; a body divides itself
     if settingsOn then win.divider:Hide() end        -- the settings draw their own, at the menu's edge
-    win.inner:SetShown(not settingsOn)
+    -- a body frames itself (the War Map's bronze frame round its map): the inner frame round it too was a frame in a
+    -- frame, "dobbel ramme" (the owner, 2026-12-17), and the mockup has none there
+    win.inner:SetShown(not settingsOn and not body)
+    -- The frame's edge over the tabs' tops (they are at the frame's own level, Tab), and under the inner frame and the
+    -- pages as before; the template makes it at the frame's own level too. A body may lay its art under the edge (the
+    -- War Map's map, filled to the frame, 2026-12-17): there it goes over the body's own two lowest levels, the
+    -- window's +1 and +2, and stays under the X.
+    if type(win.NineSlice) == "table" then win.NineSlice:SetFrameLevel(win:GetFrameLevel() + (body and 3 or 1)) end
     -- folded, the tabs down the right side stay on the screen with the frame (PlaceTabs)
     win:SetClampRectInsets(0, folded and -(TAB_H_ON - TAB_TUCK) or 0, 0, 0)
     win.list:ClearAllPoints()
@@ -3502,6 +3520,14 @@ local function Layout()
     win.detail:SetPoint("TOPLEFT", folded and b.x or b.x2, -b.y)
     PlaceTabs(folded)
     win.fold:Set(folded)
+    win.fold:SetShown(not body)                      -- a body is one wide page: nothing to fold
+    for _, def in ipairs(GK.LedgerPages) do
+        if def.bodyFrame then
+            def.bodyFrame:ClearAllPoints()
+            def.bodyFrame:SetPoint("TOPLEFT", WIDE.x, -WIDE.y)
+            def.bodyFrame:SetShown(def == body)
+        end
+    end
 end
 
 -- a switch of skin (Core.lua's GK.SetLook) redraws the texts and lines; the background and panels are ours
@@ -3714,6 +3740,7 @@ local function SelectTab(i)
         return Refresh()
     end
     LeaveSettings()
+    local wasBody = GK.LedgerPages[tab] and GK.LedgerPages[tab].body
     tab, offset, turned = i, 0, false
     -- ...and on the right page the top name of its list, not the row chosen there the last time it was up:
     -- "når vi bytter tabs, burde høyre page swappe til top navn i hvilken enn liste den tabben har" (the
@@ -3722,6 +3749,10 @@ local function SelectTab(i)
     selected[i], pinned = nil, nil
     -- the game's chosen look on its tab: raised and joined to the frame, and not clickable again
     SetSettings(false)
+    if wasBody or GK.LedgerPages[i].body then        -- to or from a page with a body: the window changes shape
+        KeepLeft()
+        Layout()
+    end
     PlaceTabs(Folded())                              -- folded, the row shows the group of the page
     Refresh()
 end
@@ -3866,6 +3897,15 @@ local function Build()
     win.divider:SetWidth(STRIP)
     win.divider:SetPoint("TOPLEFT", win.inner, "TOPLEFT", mid - LINE_X, -LINE_X)
     win.divider:SetPoint("BOTTOMLEFT", win.inner, "BOTTOMLEFT", mid - LINE_X, LINE_X)
+    -- a page's own body (def.body): its frame, filled by the page the first time it is up (Refresh)
+    for _, def in ipairs(GK.LedgerPages) do
+        if def.body then
+            def.bodyFrame = CreateFrame("Frame", nil, win)
+            def.bodyFrame:SetFrameLevel(level + 3)
+            def.bodyFrame:SetSize(BODY_W, PAGE_H)
+            def.bodyFrame:Hide()
+        end
+    end
     -- the tabs (PlaceTabs puts them under the frame)
     win.tabs = {}
     for i, def in ipairs(GK.LedgerPages) do
@@ -3882,9 +3922,6 @@ local function Build()
     end)
     PanelTemplates_DeselectTab(win.swap)
     win.swap:Hide()
-    -- The frame's edge over the tabs' tops (they are at the frame's own level, Tab), and under the inner
-    -- frame and the pages as before. The template makes it at the frame's own level too.
-    if type(win.NineSlice) == "table" then win.NineSlice:SetFrameLevel(level + 1) end
     -- the template's X: its click is our own, as the template's HideUIPanel does nothing in combat. Over
     -- the edge, now the edge is raised: the X sits on its corner.
     local close = type(win.ClosePanelButton) == "table" and win.ClosePanelButton
@@ -4077,10 +4114,12 @@ Refresh = function()
     if not (win and win:IsShown()) then return end
     win.letters:Update()                               -- the title bar's letters button and its count
     -- the settings over both pages: the list and the card wait under them, as they were
-    win.list:SetShown(not settingsOn)
-    win.detail:SetShown(not settingsOn)
-    if settingsOn then
+    local body = Body()
+    win.list:SetShown(not settingsOn and not body)
+    win.detail:SetShown(not settingsOn and not body)
+    if settingsOn or body then
         if win.versus then win.versus:Hide() end
+        if body then body.body(body.bodyFrame) end
         return
     end
     local folded = Folded()
@@ -4407,6 +4446,7 @@ end
 --- A page's row about them: its place in the page's items and its key, or nil.
 local function RowAbout(i, spec)
     local def = GK.LedgerPages[i]
+    if not def.items then return nil end           -- a page with a body of its own (the War Map) has no rows
     local items = def.items()
     if def.sortable then items = GK.SortItems(items, def) end
     for n, it in ipairs(items) do
