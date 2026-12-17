@@ -1234,12 +1234,24 @@ end
 -- Who helped: the group members near when our kill fulfilled an order. The killing blow is one player's,
 -- the kill is often two or three ("jeg og kompis ... gikk sammen og drepte han. jeg fikk killing blow og det
 -- stod ikke noe om at han hadde vært med", the owner, 2026-11-09). A member of our party or raid in sight
--- (UnitIsVisible: within about a hundred yards) counts - the combat log that would say who hit them is
--- closed to addons. They go with the F, so each of them hears it was theirs too.
+-- (UnitIsVisible: within about a hundred yards) counts if they are in our guild (InMyGuild) - the combat log that
+-- would say who hit them is closed to addons. They go with the F, so each of them hears it was theirs too.
 -- ---------------------------------------------------------------------------
 local MAX_HELPERS = 4
 
 local function GroupHelpers()
+    -- Whether a group member is in our guild: on the roster or heard on the guild's addon channel, or the game says
+    -- so. Only a guildmate shares a guild order's bounty: "samarbeider folk i samme guild så fortjener de begge delt
+    -- reward" (the owner, 2026-11-09), and strangers in the group got a part until 1.17.4 (the owner, 2026-12-15:
+    -- "ingen av de andre er med i guilden. så det skal jo ikke gis penger til de da"). A secret answer is no. Inside
+    -- this function, as the file's main chunk is at Lua 5.1's 200 locals.
+    local function InMyGuild(unit, key)
+        if LIB.KnownGuildie(key) then return true end
+        if not UnitIsInMyGuild then return false end
+        local ok, yes = pcall(UnitIsInMyGuild, unit)
+        if not ok or GK.Secret(yes) then return false end
+        return yes == true
+    end
     if not (IsInGroup and IsInGroup()) then return nil end
     local raid = IsInRaid and IsInRaid()
     local n = GetNumGroupMembers and GetNumGroupMembers() or 0
@@ -1248,7 +1260,7 @@ local function GroupHelpers()
         local unit = (raid and "raid" or "party") .. i
         if UnitExists(unit) and not UnitIsUnit(unit, "player") and UnitIsVisible(unit) then
             local key = GK.UnitKey(unit)
-            if key and not GK.Secret(key) then out[#out + 1] = key end
+            if key and not GK.Secret(key) and InMyGuild(unit, key) then out[#out + 1] = key end
             if #out >= MAX_HELPERS then break end
         end
     end

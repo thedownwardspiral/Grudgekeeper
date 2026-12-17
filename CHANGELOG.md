@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Guild kill orders.** Players in your group who aren't in your guild no longer get a share of the bounty.
+
 ## 1.17.3
 
 - **Where it happened.** Public kill orders now show the zone where the target killed you or a guildmate, and how long ago. The card also shows when the order was posted. Orders from players on an older version show only when they were posted.
