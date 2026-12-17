@@ -281,6 +281,16 @@ local function GuildLook(t)
     return L
 end
 
+--- A zone's name on two lines, broken at the space nearest its middle; nil for a name of one word.
+local function TwoLines(s)
+    local best, at = nil, nil
+    for i in s:gmatch("() ") do
+        local d = math.abs(i - (#s + 1) / 2)
+        if not best or d < best then best, at = d, i end
+    end
+    return at and (s:sub(1, at - 1) .. "\n" .. s:sub(at + 1)) or nil
+end
+
 local function Place(tex, x, y, w, h)
     tex:ClearAllPoints()
     tex:SetPoint("TOPLEFT", map, "TOPLEFT", x, -y)
@@ -450,8 +460,8 @@ local function DrawBanners()
                     local d = (c.x - mx) ^ 2 + (c.y - my) ^ 2
                     if d < best or (d == best and c.id < mid.id) then mid, best = c, d end
                 end
-                local x, y = ToScreen(mid.x, mid.y)
-                local ly, lh = y + rc * 0.35, 0
+                local x, y = mid.lsx, mid.lsy                -- where Draw put its name
+                local ly, lh = y + fs * 0.8 + 1, 0             -- the name and its banner, together on the name's place
                 if mid.label:IsShown() then
                     lh = mid.label:GetStringHeight() or 0
                     mid.label:ClearAllPoints()
@@ -550,20 +560,28 @@ local function DrawHex()
         Place(c.glow, bx, by, bw, bh)
         c.glow:SetVertexColor(1, 0.88, 0.55, 0.95)
         c.glow:SetShown(here)
-        -- the name under the middle of the zone: light on a painting, the page's ink on bare ground, and only where it
-        -- fits in two lines (the mockup's hexName)
-        local nr, rc = c.nr * cam.k, GK.WarHex.r * cam.k
-        c.label:SetFont(TEXT_FONT, Clamp(nr * 0.25, 9, 12), onArt and "OUTLINE" or "")
+        -- the name: light on a painting, the page's ink on bare ground. On one line where the widest level stretch of
+        -- the zone holds it, else on two where two lines fit best (game_media.py's label_spot); always shown, so every
+        -- zone has its name ("mange mangler navn i det hele tatt", the owner, 2026-12-17)
+        local nr = c.nr * cam.k
+        local fs = Clamp(nr * 0.25, 9, 12)
+        c.label:SetFont(TEXT_FONT, fs, onArt and "OUTLINE" or "")
         if onArt then
             c.label:SetTextColor(1, 0.96, 0.84)
         else
             c.label:SetTextColor(P.name[1] / 255, P.name[2] / 255, P.name[3] / 255, P.name[4])
         end
-        c.label:SetWidth(nr * 1.7)
+        c.label:SetWidth(0)
         c.label:SetText(c.shown)
+        local lx, ly = x, y
+        if c.two and (c.label:GetStringWidth() or 0) > c.w1 * cam.k + fs * 0.5 then
+            c.label:SetText(c.two)
+            lx, ly = ToScreen(c.x2, c.y2)
+        end
+        c.lsx, c.lsy = lx, ly
         c.label:ClearAllPoints()
-        c.label:SetPoint("CENTER", map, "TOPLEFT", x, -y)        -- its most inland cell (game_media.py's name_cell)
-        c.label:SetShown((c.label:GetNumLines() or 1) <= 2 and not c.label:IsTruncated())
+        c.label:SetPoint("CENTER", map, "TOPLEFT", lx, -ly)
+        c.label:Show()
         c.num:SetShown(L.num ~= nil)
         if L.num then
             c.num:SetFont(font, Clamp(nr * 0.5, 11, 24), "THICKOUTLINE")
@@ -1822,9 +1840,11 @@ local function Build(frame)
     W, H, PAGE_W = OUT_X + DIV_X, OUT_TOP + bh + OUT_FOOT, bw - MAP_W - GAP
     for _, z in ipairs(GK.WarHex.zones) do
         local c = { id = z[1], name = z[2], cont = z[3], x = z[4], y = z[5], nr = z[6], box = { z[7], z[8], z[9], z[10] },
-            atlas = { z[11], z[12], z[13], z[14] }, cells = z[15] }
+            atlas = { z[11], z[12], z[13], z[14] }, cells = z[15], w1 = z[16] or 0, x2 = z[17] or z[4],
+            y2 = z[18] or z[5], w2 = z[19] or 0 }
         local info = MapInfo(c.id)
         c.shown = info and info.name or c.name           -- in the game's own language
+        c.two = TwoLines(c.shown)
         HEX[#HEX + 1] = c
         byId[c.id] = c
     end
