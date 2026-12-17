@@ -547,7 +547,7 @@ local PATCH_NOTES = {
     -- most from them are here too ("add a few lines", the owner, 2026-12-17).
     ["1.18.0"] = { "December 2026", {
         { "New", {
-            { "War Map", "A map of Azeroth that fills in as you fight. Open the War Map tab beside News." },
+            { "War Map (beta)", "A map of Azeroth that fills in as you fight. Open the War Map tab beside News." },
             { "Guild and Public", "See who in your guild, or on your whole faction, holds each zone this month.",
               "Public needs the public board on." },
             { "Window size", "Make Grudgekeeper's windows bigger or smaller under Settings > Appearance." },

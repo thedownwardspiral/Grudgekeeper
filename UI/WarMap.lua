@@ -17,6 +17,8 @@ local LIB = GK.Lib or LibStub("LibForever-1.0")
 local MEDIA = "Interface\\AddOns\\Grudgekeeper\\Media\\"
 local TITLE_FONT, TEXT_FONT = GK.TITLE_FONT or "Fonts\\MORPHEUS.ttf", GK.TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 local S3 = math.sqrt(3)
+-- the War Map's BETA under the mouse (the owner's pick A, 2026-12-17)
+local BETA_SAYS = "The War Map is new and may still change. Tell us what goes wrong on CurseForge."
 
 -- The body is Window.lua's GK.LedgerBodySize (968 x 496): the map, a gap, the page
 local MAP_W, GAP = 700, 18
@@ -1203,6 +1205,23 @@ local function BuildPage()
     page.title = Label(page, GK.INK, TITLE_FONT, 24)
     page.title:SetWidth(PAGE_W)
     page.title:SetWordWrap(false)
+    -- BETA after Azeroth, the War Map being new (the owner's pick A, 2026-12-17: the War Map in beta, the public board
+    -- a beta for one release more): a word in a thin box as Settings' BETA, but in the page's own ink, which reads on
+    -- parchment where Settings' amber would not; what it means under the mouse. Only by Azeroth: a zone's name can
+    -- fill the line.
+    page.beta = CreateFrame("Frame", nil, page, "BackdropTemplate")
+    page.beta:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    page.beta.fs = Label(page.beta, GK.FADED, TEXT_FONT, 10)
+    page.beta.fs:SetPoint("CENTER", 0, 0)
+    page.beta.fs:SetText("BETA")
+    page.beta:EnableMouse(true)
+    page.beta:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Beta", 1, 1, 1)
+        GameTooltip:AddLine(BETA_SAYS, nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    page.beta:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- Mine | Guild: where you won, or who in the guild holds what (the mockup's B: "og hvor velger jeg guild?", the
     -- owner, 2026-12-17); Public a third while the public board is on, each as wide as the row allows (RenderPage).
     -- Each one a button in the boxes' bronze (the owner on the thin strip, 2026-12-17: "disse knappene vil jeg ha like
@@ -1635,6 +1654,16 @@ RenderPage = function()
     page.title:ClearAllPoints()
     page.title:SetPoint("TOPLEFT", 0, overview and -2 or -18)
     page.title:SetText(zone and zone.shown or "Azeroth")
+    page.beta:SetShown(overview)
+    if overview then                    -- its border in the skin's ink, as the words are (GK.Ink); after the title's words
+        local c = GK.FADED
+        page.beta:SetBackdropBorderColor(c[1], c[2], c[3], 0.8)
+        page.beta:SetSize(math.ceil(page.beta.fs:GetStringWidth() or 0) + 8, 16)
+        local wide = (page.title.GetUnboundedStringWidth and page.title:GetUnboundedStringWidth())
+            or page.title:GetStringWidth() or 0
+        page.beta:ClearAllPoints()
+        page.beta:SetPoint("LEFT", page.title, "LEFT", wide + 8, 0)
+    end
     local y = overview and -34 or -50
     page.seg:ClearAllPoints()
     page.seg:SetPoint("TOPLEFT", 0, y)

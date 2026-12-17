@@ -6,7 +6,7 @@ leaderboard, and kill orders with a bounty on them.
 - `/grudge` opens the window: kill orders, the leaderboard, your Death Note, the grudges, the guild's news, the War
   Map, your own page and Karma, where Shame and Kudos are its two views. Letters and the settings are the two red buttons beside the X.
   Make the windows bigger or smaller, from 80% to 150%, under Settings, Appearance.
-- The **War Map** tab beside News is a map of Kalimdor and the Eastern Kingdoms that fills in as you fight: a zone is
+- The **War Map** tab beside News (in beta) is a map of Kalimdor and the Eastern Kingdoms that fills in as you fight: a zone is
   yours when your kills and assists there outnumber your deaths. **Guild** shows who in your guild holds each zone, by
   the most kills and assists there, and **Public**, while the public board is on, who on your faction does. The
   monthly standings start over on the 1st. Click a zone to see your fights on its own map; `/grudge map` opens it.
