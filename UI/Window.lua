@@ -3503,7 +3503,9 @@ local function Layout()
     end
     win.divider:SetShown(not folded and not body)    -- folded there is one page: nothing to divide; a body divides itself
     if settingsOn then win.divider:Hide() end        -- the settings draw their own, at the menu's edge
-    win.inner:SetShown(not settingsOn)
+    -- a body frames itself (the War Map's bronze frame round its map): the inner frame round it too was a frame in a
+    -- frame, "dobbel ramme" (the owner, 2026-12-17), and the mockup has none there
+    win.inner:SetShown(not settingsOn and not body)
     -- folded, the tabs down the right side stay on the screen with the frame (PlaceTabs)
     win:SetClampRectInsets(0, folded and -(TAB_H_ON - TAB_TUCK) or 0, 0, 0)
     win.list:ClearAllPoints()

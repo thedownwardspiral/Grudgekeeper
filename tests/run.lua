@@ -9594,14 +9594,8 @@ end, {
       "Core/WarRecord.lua" },
 })
 
-controlled("war map: zones - won when kills and assists lead, five depths, what it takes, the log fills it", function()
+controlled("war map: zones - won when kills and assists lead, what it takes, the log fills it", function()
     local GK, LIB = boot()
-    eq(GK.WarLevel(1), 1)
-    eq(GK.WarLevel(3), 2)
-    eq(GK.WarLevel(6), 3)
-    eq(GK.WarLevel(10), 4)
-    eq(GK.WarLevel(15), 5)
-    eq(GK.WarLevel(40), 5, "no deeper past 15")
     eq(GK.WarOwner(2, 1, 3), "even")
     eq(GK.WarOwner(2, 2, 3), "mine")
     eq(GK.WarOwner(0, 1, 2), "theirs")
@@ -9636,7 +9630,6 @@ controlled("war map: zones - won when kills and assists lead, five depths, what 
     eq(n, 2, "both from the record, each once: the log's copies are not counted again")
     eq(old, 0, "the record started at the first fight: nothing older")
 end, {
-    { "stops at 15", "    if n >= 15 then return 5 end", "    if n >= 15 then return 6 end", "Core/WarRecord.lua" },
     { "a tie is even", "    if k + a > d then return \"mine\" end", "    if k + a >= d then return \"mine\" end",
       "Core/WarRecord.lua" },
     { "newest first", "return (p.t or 0) > (q.t or 0)", "return (p.t or 0) < (q.t or 0)", "Core/WarRecord.lua" },

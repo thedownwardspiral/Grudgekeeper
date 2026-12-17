@@ -95,18 +95,8 @@ function GK.WarOwner(k, a, d)
     return "even"
 end
 
---- How deep a zone's colour goes, in five steps: it stops at 15 fights, so a zone with 40 is no deeper than one with
---- 15 ("hvis noen har 20 kills et sted og et er 10m høy søyle", the owner, 2026-12-15).
-function GK.WarLevel(n)
-    if n >= 15 then return 5 end
-    if n >= 10 then return 4 end
-    if n >= 6 then return 3 end
-    if n >= 3 then return 2 end
-    return 1
-end
-
 --- The fights by zone: zoneOf(row) gives a fight's zone or nil, keep(row) says whether it counts. Returns
---- { [zone] = { k, d, a, n, lvl, own, list = { row, ... } newest first } }.
+--- { [zone] = { k, d, a, n, own, list = { row, ... } newest first } }.
 function GK.WarZones(rows, zoneOf, keep)
     local out = {}
     for _, f in ipairs(rows) do
@@ -123,7 +113,6 @@ function GK.WarZones(rows, zoneOf, keep)
     end
     for _, t in pairs(out) do
         t.n = #t.list
-        t.lvl = GK.WarLevel(t.n)
         t.own = GK.WarOwner(t.k, t.a, t.d)
         table.sort(t.list, function(p, q) return (p.t or 0) > (q.t or 0) end)
     end

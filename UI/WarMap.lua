@@ -19,7 +19,6 @@ local WEEK = 7 * 86400
 -- The body is Window.lua's GK.LedgerBodySize (968 x 496): the map, a gap, the page
 local MAP_W, GAP = 700, 18
 local ZOOM_MAX = 3                               -- the closest zoom, against the whole honeycomb
-local FILL = { 0.42, 0.56, 0.7, 0.85, 1 }        -- how much of a won zone's painting shows in colour, by GK.WarLevel
 local ROW_H = 26
 local ZONE_FIT = 0.97                            -- how much of the box a zone's map fills (the mockup's landInZone)
 local SPREAD, LANDED = 1.4, 2.3                  -- a zone's fights land one by one over 1.4 s, the last done by 2.3
@@ -238,7 +237,9 @@ local function Look(t, maxV)
     end
     if not t then return L end
     if t.own == "mine" then
-        L.grey, L.col, L.rim = 1, GK.db.warGrow == false and 1 or FILL[t.lvl], GOLD
+        -- in full colour from its first fight: a won zone paler the fewer fights it had, Fill by fights, read as
+        -- "svake farger hvis du leder bare litt" and went (the owner, 2026-12-17); Kills and Deaths still show how many
+        L.grey, L.col, L.rim = 1, 1, GOLD
     elseif t.own == "even" then
         L.grey, L.rim, L.even = 0.75, P.rim.even, true
     else                                         -- lost: the painting in red
@@ -851,26 +852,6 @@ local function BuildPage()
         RenderPage()
     end)
     page.note = Label(page, GK.FADED, TEXT_FONT, 11, PAGE_W)
-    -- the foot: Fill by fights
-    page.grow = CreateFrame("CheckButton", nil, page, "MinimalCheckboxTemplate")
-    page.grow:SetSize(22, 22)
-    page.grow:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", -4, 0)
-    page.grow.label = Label(page, GK.INK, TEXT_FONT, 12)
-    page.grow.label:SetPoint("LEFT", page.grow, "RIGHT", 2, 0)
-    page.grow.label:SetText("Fill by fights")
-    page.grow:SetScript("OnClick", function(self)
-        GK.db.warGrow = self:GetChecked() and true or false
-        GK.Sound(self:GetChecked() and "IG_MAINMENU_OPTION_CHECKBOX_ON" or "IG_MAINMENU_OPTION_CHECKBOX_OFF")
-        Draw()
-    end)
-    page.grow:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Fill by fights", 1, 1, 1)
-        GameTooltip:AddLine("A zone you won fills with colour the more you fight there. Turn it off to show every zone "
-            .. "you won in full colour.", nil, nil, nil, true)
-        GameTooltip:Show()
-    end)
-    page.grow:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
 --- A row of the list: a zone with its count and outcome, or one fight.
@@ -968,7 +949,7 @@ RenderPage = function()
     page.listHead:SetPoint("TOPLEFT", 0, y - 54)
     -- the list from the wheel's offset, above the note and the foot
     local top = y - 72
-    local rows = Clamp(math.floor((H + top - 30 - (older > 0 and 30 or 0)) / ROW_H), 0, #page.rows)
+    local rows = Clamp(math.floor((H + top - 8 - (older > 0 and 30 or 0)) / ROW_H), 0, #page.rows)
     page.offset = Clamp(page.offset, 0, math.max(0, #list - rows))
     local shown = 0
     for i, row in ipairs(page.rows) do
@@ -992,7 +973,6 @@ RenderPage = function()
     else
         page.note:SetText("")
     end
-    page.grow:SetChecked(GK.db.warGrow ~= false)
 end
 
 -- ---------------------------------------------------------------------------

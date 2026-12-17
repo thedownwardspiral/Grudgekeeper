@@ -192,7 +192,6 @@ local defaults = {
     altNudged = false,       -- the nudge about one Death Note was handled, on any character
     altView = "me",          -- the Grudges page's remembered view: "me" or "all"
     looks = {},              -- [player key] = race file and sex, "Scourge3": their race's face on cards (Sightings.lua)
-    warGrow = true,          -- the War Map's tiles grow taller where you fight more (UI/WarMap.lua, Growing tiles)
 }
 -- This character's own record.
 local charDefaults = {
