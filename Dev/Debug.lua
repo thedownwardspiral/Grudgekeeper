@@ -1598,9 +1598,24 @@ do
         return g
     end
 
+    -- Made-up players on your faction for the War Map's Public view: this week's kills and assists, some in the made-up
+    -- guild's zones, so the two views differ
+    local FAKE_PUBLIC = {
+        { "Aldric Vane", "PALADIN", { [1436] = 14, [1433] = 6 } }, { "Mora Quickfen", "ROGUE", { [1431] = 9, [1434] = 4 } },
+        { "Tobin Hearthgrove", "HUNTER", { [1426] = 11 } }, { "Elsabet Wren", "MAGE", { [1417] = 7, [1424] = 12 } },
+        { "Garrick Stonefold", "WARRIOR", { [1411] = 5, [1413] = 8, [1440] = 3 } },
+        { "Ines Marlowe", "PRIEST", { [1442] = 6 } }, { "Corwin Ashby", "WARLOCK", { [1432] = 10, [1436] = 9 } },
+        { "Fenna Larkspur", "DRUID", { [1412] = 4, [1425] = 7 } },
+    }
+    local function FakePublic()
+        local p, now = {}, time()
+        for i, m in ipairs(FAKE_PUBLIC) do p[m[1]] = { c = m[2], z = m[3], f = now - 3600 * i } end
+        return p
+    end
+
     function GK.FakeWarMap(arg)
         if arg == "off" then
-            GK.warFake, GK.warFakeGuild = nil, nil
+            GK.warFake, GK.warFakeGuild, GK.warFakePublic = nil, nil, nil
             if GK.WarMapChanged then GK.WarMapChanged() end
             print(GK.TAG .. ": the War Map shows your own fights again.")
             return
@@ -1619,7 +1634,7 @@ do
             print(GK.TAG .. ": no zones found on this continent for made-up fights.")
             return
         end
-        GK.warFake, GK.warFakeGuild = rows, FakeGuild()
+        GK.warFake, GK.warFakeGuild, GK.warFakePublic = rows, FakeGuild(), FakePublic()
         if GK.WarMapChanged then GK.WarMapChanged() end
         print(("%s: %d made-up fights on the War Map, in memory only. /grudge debug warmap fight adds one where you "
             .. "stand; /grudge debug warmap off shows your own again."):format(GK.TAG, #rows))

@@ -8,7 +8,8 @@
 -- land one by one as it opens. On the right the page: what you did on the map, or in the zone you opened.
 -- Guild, beside Mine: who in the guild holds each zone, by the most kills and assists there (Core/WarRecord.lua,
 -- GK.WarGuild), each guildmate's ground lined and named in their colour. Designed in the mockup (art/lab/pvpmap, round
--- 10, 2026-12-16 and -17). Not in this build yet: the honeycomb's entry.
+-- 10, 2026-12-16 and -17). Public, beside them while the public board is on: the same for everyone on your faction,
+-- this week (Core/PublicWar.lua, rule 9 of docs/public-board-rules.md). Not in this build yet: the honeycomb's entry.
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")
 
@@ -60,7 +61,8 @@ local function Clamp(v, a, b) return v < a and a or (v > b and b or v) end
 --- A rim's tint: its colour a little lighter, as the band's top is in the mockup (the atlas darkens it to the foot).
 local function Light(c) return (c[1] + (255 - c[1]) * 0.3) / 255, (c[2] + (250 - c[2]) * 0.3) / 255, (c[3] + (236 - c[3]) * 0.3) / 255 end
 
--- war: "me" (Mine) or "guild" (Guild, who holds what); focus: the guildmate whose ground alone is lit, or nil
+-- war: "me" (Mine), "guild" (Guild, who holds what) or "public" (Public, the same for your faction this week); focus:
+-- the player whose ground alone is lit, or nil
 local S = { war = "me", mode = "all", range = "all", zone = nil, hov = nil, focus = nil }
 local body, map, page
 local W, H, PAGE_W = MAP_W, 0, 0
@@ -71,29 +73,34 @@ local sheet                                      -- the zone's own map last put 
 local HEX, COAST = {}, {}                        -- the zones as drawn, and the coast's lines
 local byId = {}                                  -- [map id] = its cell
 local HOLD = {}                                  -- GK.WarZones under the page's filters: yours
-local GHOLD = {}                                 -- GK.WarGuild under the range: who holds what in the guild
+local GHOLD = {}                                 -- GK.WarGuild under the range, or GK.WarPublic: who holds what
 
 local function MapInfo(id)
     local ok, info = pcall(C_Map.GetMapInfo, id)
     return ok and info or nil
 end
 
-local function Guild() return S.war == "guild" end
+--- Guild or Public: ground held by the most kills and assists, which deaths take none of.
+local function Ground() return S.war == "guild" or S.war == "public" end
+local function Public() return S.war == "public" end
+--- Public is there while the public board is on (rule 7.3), or with the made-up players of /grudge debug warmap.
+local function PublicShown() return GK.warFakePublic ~= nil or (GK.PublicActive ~= nil and GK.PublicActive() == true) end
 
---- What counts: Kills or Deaths, and This week (since the weekly reset, as the leaderboard's week). In Guild, your
---- kills and assists only: deaths take no ground, and a zone's own map shows yours.
+--- What counts: Kills or Deaths, and This week (since the weekly reset, as the leaderboard's week). In Guild and
+--- Public, your kills and assists only: deaths take no ground, and a zone's own map shows yours. Public is this week's.
 local function Keep(f)
-    if (S.mode == "kills" or Guild()) and f.k == "D" then return false end
-    if S.mode == "deaths" and not Guild() and f.k ~= "D" then return false end
-    if S.range == "week" and (f.t or 0) < GK.WeekStart() then return false end
+    if (S.mode == "kills" or Ground()) and f.k == "D" then return false end
+    if S.mode == "deaths" and not Ground() and f.k ~= "D" then return false end
+    if (S.range == "week" or Public()) and (f.t or 0) < GK.WeekStart() then return false end
     return true
 end
 
 local bakes = 0                                  -- how many times HOLD was made: a zone's marks follow it
 
 local function Bake()
+    if Public() and not PublicShown() then S.war, S.focus = "me", nil end      -- the board went off under it
     HOLD = GK.WarZones(GK.WarFights(), GK.WarZoneOf, Keep)
-    GHOLD = Guild() and GK.WarGuild(S.range == "week") or {}
+    GHOLD = Public() and GK.WarPublic() or Ground() and GK.WarGuild(S.range == "week") or {}
     bakes = bakes + 1
 end
 
@@ -128,8 +135,13 @@ local function WhoName(who) return who == YOU and "You" or GK.Show(who) end
 --- Their first name, for a banner: "Kari", or "You".
 local function FirstName(who) return who == YOU and "You" or (WhoName(who):match("^(%S+)") or WhoName(who)) end
 
---- A guildmate's class: what they said with their ground, else their row on the leaderboard.
+--- A guildmate's class: what they said with their ground, else their row on the leaderboard. On Public, what they said
+--- with their count first.
 local function ClassOf(who)
+    if Public() and GK.PublicWarClass then
+        local c = GK.PublicWarClass(who)
+        if c then return c end
+    end
     local e = GK.WarMates and GK.WarMates()[who]
     if type(e) == "table" and e.c then return e.c end
     local r = GK.Store().board[who]
@@ -168,7 +180,7 @@ local function GraveLine(t)
     return "Most deaths: " .. (t.grave == YOU and "you" or WhoName(t.grave)) .. " (" .. t.dby[t.grave] .. ")"
 end
 
-local function Heat() return S.mode ~= "all" and not Guild() end
+local function Heat() return S.mode ~= "all" and not Ground() end
 local function HeatOf(t) return not t and 0 or (S.mode == "kills" and t.k + t.a or t.d) end
 
 -- ---------------------------------------------------------------------------
@@ -338,7 +350,7 @@ end
 --- it so two grounds side by side keep both lines, dark under their colour (the mockup's drawRegions).
 local function DrawRegions()
     local n = 0
-    if Guild() then
+    if Ground() then
         local rc = GK.WarHex.r * cam.k
         local lw = Clamp(rc * 0.1, 1.4, 2.6)
         local ri, ext = rc - lw / 2 - 0.4, lw * 0.3          -- a hexagon's side is its radius: ri long
@@ -432,7 +444,7 @@ end
 --- sonen [er] vanskelig å lese og inconsistent mtp om det står Y eller You" (the owner, 2026-12-17).
 local function DrawBanners()
     local n = 0
-    if Guild() then
+    if Ground() then
         local rc = GK.WarHex.r * cam.k
         local fs = Clamp(rc * 0.66, 10, 13)
         local seen = {}
@@ -522,7 +534,7 @@ local function DrawHex()
         local bx, by = ToScreen(c.box[1], c.box[2])
         local bw, bh = c.box[3] * cam.k, c.box[4] * cam.k
         local t = HOLD[c.id]
-        local L = Guild() and GuildLook(GHOLD[c.id]) or Look(t, maxV)
+        local L = Ground() and GuildLook(GHOLD[c.id]) or Look(t, maxV)
         local onArt = L.col > 0 or L.grey > 0
         local here = c.id == S.hov or c.id == S.zone
         Place(c.shadow, bx, by + (here and 4 or 1.5), bw, bh)
@@ -592,11 +604,12 @@ local function DrawHex()
         end
     end
     local none
-    if Guild() then
+    if Ground() then
         none = true
         for _, t in pairs(GHOLD) do if t.own then none = false end end
-        map.empty:SetText("Nobody in your guild holds a zone yet")
-        map.emptySmall:SetText("Kills and assists by you and your guildmates fill it in.")
+        map.empty:SetText(Public() and "Nobody holds a zone yet this week" or "Nobody in your guild holds a zone yet")
+        map.emptySmall:SetText(Public() and "Kills and assists by you and players on your faction fill it in."
+            or "Kills and assists by you and your guildmates fill it in.")
     else
         none = next(HOLD) == nil
         map.empty:SetText("Your War Map is empty")
@@ -901,7 +914,7 @@ local function Tip(c)
     local t = HOLD[c.id]
     GameTooltip:SetOwner(map, "ANCHOR_CURSOR")
     GameTooltip:SetText(c.shown, 1, 1, 1)
-    if Guild() then
+    if Ground() then
         local g = GHOLD[c.id]
         GameTooltip:AddLine(GuildHolder(g), 1, 0.82, 0, true)
         local need, grave = GuildNeed(g), GraveLine(g)
@@ -961,10 +974,10 @@ end
 -- striped table with headings, all in dark ink at 12 and 13 (the mockup's Siden B, drawn in the game's own fonts).
 local PAD = 9                                    -- inside a box
 local SCORE_H, TILE_H, HEAD_H = 92, 50, 20       -- the score's box, a tile, the table's heading
-local SEG_H = 22                                 -- Mine | Guild
+local SEG_H = 22                                 -- Mine | Guild | Public
 local GROUND_ROWS = 4                            -- Guild's Most ground: four rows, the wheel moves the rest
 local RANK_W, SW_X = 18, 24                      -- a ranked row: its number, then its swatch and the name after it
-local VIEWS = { { "me", "Mine" }, { "guild", "Guild" } }
+local VIEWS = { { "me", "Mine" }, { "guild", "Guild" }, { "public", "Public" } }   -- Public last: shown or not
 local COUNT_W, RESULT_W = 34, 44                 -- the table's columns on the right: the count, and Won/Even/Lost
 local DATE_W = 84                                -- a fight's "12 Dec, 19:01"
 local STUD = 20                                  -- a fight's stud: its cell of the marks, 10 across (16 of 64)
@@ -1163,11 +1176,12 @@ local function BuildPage()
     page.title:SetWidth(PAGE_W)
     page.title:SetWordWrap(false)
     -- Mine | Guild: where you won, or who in the guild holds what (the mockup's B: "og hvor velger jeg guild?", the
-    -- owner, 2026-12-17). A thin strip of two, the one picked in gold with a line under it.
+    -- owner, 2026-12-17). A thin strip, the one picked in gold with a line under it; Public a third while the public
+    -- board is on, each as wide as the strip allows (RenderPage).
     page.seg = CreateFrame("Frame", nil, page)
     page.seg:SetSize(PAGE_W, SEG_H)
     local edges = {}
-    for i = 1, 5 do
+    for i = 1, 6 do
         local t = page.seg:CreateTexture(nil, "BORDER")
         GK.Paint(t, "rule")
         edges[i] = t
@@ -1184,14 +1198,12 @@ local function BuildPage()
     edges[4]:SetPoint("TOPRIGHT")
     edges[4]:SetPoint("BOTTOMRIGHT")
     edges[4]:SetWidth(1)
-    edges[5]:SetPoint("TOP")
-    edges[5]:SetPoint("BOTTOM")
-    edges[5]:SetWidth(1)
+    edges[5]:SetWidth(1)                         -- between the views, placed as they are shown (RenderPage)
+    edges[6]:SetWidth(1)
+    page.seg.dividers = { edges[5], edges[6] }
     page.seg.buttons = {}
     for i, v in ipairs(VIEWS) do
         local b = CreateFrame("Button", nil, page.seg)
-        b:SetSize(PAGE_W / 2, SEG_H)
-        b:SetPoint("TOPLEFT", (i - 1) * PAGE_W / 2, 0)
         b.bg = b:CreateTexture(nil, "BACKGROUND")
         b.bg:SetAllPoints()
         b.line = b:CreateTexture(nil, "ARTWORK")
@@ -1337,6 +1349,9 @@ local function BuildPage()
     end)
     page.empty = Label(page, GK.FADED, TEXT_FONT, 13, PAGE_W - 8)
     page.note = Label(page, GK.FADED, TEXT_FONT, 12, PAGE_W)
+    -- Public's in place of the range: it is this week's alone, and every count is the player's own (rules 6.2, 9.6)
+    page.pubLine = Label(page, GK.FADED, TEXT_FONT, 12, PAGE_W)
+    page.pubLine:SetText("This week, on your faction. Scores are self-reported.")
 end
 
 --- A row of the table: a zone with its outcome and count, or one fight with its stud and when it was.
@@ -1513,9 +1528,15 @@ local function RenderGuild(zone, y)
         page.head.left:SetText("Zone")
         page.head.mid:SetText("")
         page.head.right:SetText("Held by")
-        page.empty:SetText(#held == 0 and "Nobody in your guild holds a zone yet." or "")
-        page.note:SetText(GK.warFakeGuild and "Made-up guildmates, to show the map. Type /grudge debug warmap off to see "
-            .. "your guild's." or "")
+        page.empty:SetText(#held > 0 and "" or Public() and "Nobody holds a zone yet this week."
+            or "Nobody in your guild holds a zone yet.")
+        if Public() then
+            page.note:SetText(GK.warFakePublic and "Made-up players, to show the map. Type /grudge debug warmap off to see "
+                .. "the public board's." or "")
+        else
+            page.note:SetText(GK.warFakeGuild and "Made-up guildmates, to show the map. Type /grudge debug warmap off to "
+                .. "see your guild's." or "")
+        end
     else
         local state, t = page.state, GHOLD[zone.id]
         local own = t and t.own
@@ -1544,7 +1565,8 @@ local function RenderGuild(zone, y)
         page.head.left:SetText("Kills and assists here")
         page.head.mid:SetText("")
         page.head.right:SetText("")
-        page.empty:SetText(#list == 0 and "Nobody in your guild has a kill or assist here yet." or "")
+        page.empty:SetText(#list > 0 and "" or Public() and "Nobody has a kill or assist here this week."
+            or "Nobody in your guild has a kill or assist here yet.")
         page.note:SetText(GraveLine(t) or "")
     end
     -- the table, its rows from the wheel's offset
@@ -1583,7 +1605,13 @@ RenderPage = function()
     local y = overview and -34 or -50
     page.seg:ClearAllPoints()
     page.seg:SetPoint("TOPLEFT", 0, y)
-    for _, b in ipairs(page.seg.buttons) do
+    local views = PublicShown() and #VIEWS or #VIEWS - 1
+    local bw = PAGE_W / views
+    for i, b in ipairs(page.seg.buttons) do
+        b:SetShown(i <= views)
+        b:SetSize(bw, SEG_H)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", (i - 1) * bw, 0)
         local on = b.war == S.war
         if on then GK.Wash(b.bg, 0.12) end
         b.bg:SetShown(on)
@@ -1591,15 +1619,25 @@ RenderPage = function()
         b.line:SetShown(on)
         if on then Tint(b.fs, Text().mine, TEXT_FONT, 12) else GK.Ink(b.fs, GK.FADED, TEXT_FONT, 12) end
     end
+    for i, d in ipairs(page.seg.dividers) do
+        d:ClearAllPoints()
+        d:SetPoint("TOPLEFT", i * bw, 0)
+        d:SetPoint("BOTTOMLEFT", i * bw, 0)
+        d:SetShown(i < views)
+    end
     y = y - SEG_H - 6
-    page.modeDrop:SetShown(not Guild())
-    for i, d in ipairs(Guild() and { page.rangeDrop } or { page.modeDrop, page.rangeDrop }) do
+    page.modeDrop:SetShown(not Ground())
+    page.rangeDrop:SetShown(not Public())
+    page.pubLine:SetShown(Public())
+    page.pubLine:ClearAllPoints()
+    page.pubLine:SetPoint("TOPLEFT", 0, y - 2)
+    for i, d in ipairs(Public() and {} or Ground() and { page.rangeDrop } or { page.modeDrop, page.rangeDrop }) do
         d:ClearAllPoints()
         d:SetPoint("TOPLEFT", (i - 1) * ((PAGE_W - 8) / 2 + 8), y)
         for _, m in ipairs(d.list) do if S[d.field] == m[1] then d:OverrideText(m[2]) end end
     end
     y = y - 34
-    if Guild() then
+    if Ground() then
         RenderGuild(zone, y)
         for _, fs in ipairs(page.lit) do     -- a box's words keep their shadow on parchment too (GK.Ink drops it there)
             fs:SetShadowColor(0, 0, 0, 1)
@@ -2008,7 +2046,12 @@ end)
 
 -- a guildmate's fight, or what they said of their ground (Guild.lua): only Guild shows it
 LIB.Listen("GK_WAR_GUILD", function()
-    if body and body:IsShown() and Guild() then Again() end
+    if body and body:IsShown() and S.war == "guild" then Again() end
+end)
+
+-- a count said on the public board (PublicWar.lua): only Public shows it
+LIB.Listen("GK_WAR_PUBLIC", function()
+    if body and body:IsShown() and Public() then Again() end
 end)
 
 --- Open the ledger on the War Map (/grudge map).

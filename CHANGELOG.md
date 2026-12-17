@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **War Map.** A new tab beside News shows a map of Kalimdor and the Eastern Kingdoms. A zone is yours when your kills and assists there outnumber your deaths, and your fights from before the update count too. Switch to Guild to see who in your guild holds each zone, by the most kills and assists there. Click a zone to see your fights on its own map. The buttons on the map zoom in and out and pick a sea chart or war table background. Type /grudge map to open it.
+- **War Map.** A new tab beside News shows a map of Kalimdor and the Eastern Kingdoms. A zone is yours when your kills and assists there outnumber your deaths, and your fights from before the update count too. Switch to Guild to see who in your guild holds each zone, by the most kills and assists there. With the public board on, Public shows who on your faction holds each zone this week. Click a zone to see your fights on its own map. The buttons on the map zoom in and out and pick a sea chart or war table background. Type /grudge map to open it.
 
 ## 1.17.3
 

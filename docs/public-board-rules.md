@@ -23,7 +23,7 @@ to this file.
     - that you were not paid on an order you claimed, or its taking back (rule 4.7, since 2026-12-02);
     - your own score this week;
     - where you saw an order's target, as the spot you stood on (rule 7.6, since 2026-12-14);
-    - your own kills and assists per zone this week, for the War Map (rule 9.2, planned 2026-12-17).
+    - your own kills and assists per zone this week, for the War Map (rule 9.2, since 2026-12-17).
 1.5 Never public:
     - kills, deaths and assists one by one;
     - rank-ups, streaks, sprees and revenge;
@@ -244,8 +244,7 @@ to this file.
 
 ## 9. The War Map's Public tab
 
-Planned 2026-12-17 and not built yet: it comes after the War Map's Mine and Guild tabs have been seen in the game with
-two clients. The owner asked for it ("skal vi legge til en public også for de som liker å ha på "public". så kan alle
+Planned and built 2026-12-17 (Core/PublicWar.lua; "Build it now"), and not yet seen in the game. The owner asked for it ("skal vi legge til en public også for de som liker å ha på "public". så kan alle
 på serveren krige om områder") and picked A in all three choices ("Yes, A for all"). The design document, with a Public
 tab of made-up players: https://claude.ai/artifact/LyM6QuBXcCgmS5NCbLDaVV
 
@@ -256,8 +255,8 @@ tab of made-up players: https://claude.ai/artifact/LyM6QuBXcCgmS5NCbLDaVV
     other faction is never on it. Players hold zones one by one, not guilds: a guild's name would be the sender's own
     word, and anyone could write any guild. **Picked**
 9.2 One message, about the sender's own kills and assists per zone this week:
-    `Z;1;level;weekId;side;zone,count;zone,count;...`, with up to 20 zones, the ones with the most, each by the War
-    Map's map id, and the checksum on the end (5.2). That is about 200 of the 255 bytes, so it is never split (8.4). It
+    `M;1;level;class;weekId;side;zone,count;zone,count;...`, with up to 20 zones, the ones with the most, each by the
+    War Map's map id, and the checksum on the end (5.2). That is about 210 of the 255 bytes, so it is never split (8.4). It
     goes when its numbers changed, and at most once an hour, so the map never says where a player is now; the hour
     holds across a relog. **Picked**
 9.3 It goes while the board is on and What you share is Everything, as a sighting does (7.6). At anything else, none

@@ -186,6 +186,21 @@ local function Hide(s, who, now)
     if oldKey then s.rows[oldKey] = nil end
 end
 
+--- One list of who broke a bound this week, for the leaderboard and the War Map's Public tab alike (rule 9.4,
+--- PublicWar.lua): a liar on one is hidden on both.
+function GK.PublicBoundBroken(who)
+    local s = Store()
+    local r = s and s.rows[who]
+    return r ~= nil and r.hidden ~= nil
+end
+
+function GK.PublicBreaksBound(who)
+    local s = Store()
+    if s then Hide(s, who, time()) end
+end
+
+GK.PublicHoursIntoWeek = HoursIntoWeek
+
 --- Could these numbers be true (rule 6.4)? r: the row we hold, or nil for a new one.
 local function Possible(x, r, now)
     local kill, assist = PerKill()

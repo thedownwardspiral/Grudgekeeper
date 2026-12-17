@@ -274,6 +274,12 @@ function GK.WarGuild(week)
             end
         end
     end
+    return GK.WarCrown(out)
+end
+
+--- Who holds each zone of out ({ [zone] = { by, first, dby } }): the most kills and assists, a tie to whoever was there
+--- first, then by name; and who died there most. Guild's and Public's (PublicWar.lua) alike. Returns out.
+function GK.WarCrown(out)
     for _, t in pairs(out) do
         for who, n in pairs(t.by) do
             local o = t.own
