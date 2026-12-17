@@ -2300,7 +2300,7 @@ local lastSpree = {}
 -- ---------------------------------------------------------------------------
 -- The War Map's Guild view: who holds which zone (Core/WarRecord.lua, GK.WarGuild)
 -- ---------------------------------------------------------------------------
--- Each guildmate's kills and assists, and deaths, per zone of the War Map: all time and this week, and when their first
+-- Each guildmate's kills and assists, and deaths, per zone of the War Map: all time and this month, and when their first
 -- kill or assist there was. Each of us says our own (W: at our login, and to whoever asks after our last fight), and
 -- the K, H and D heard since count on from it; a G said again counts for a guildmate on an older version, which says
 -- no W. A W's counts are the whole, so it only ever raises ours: a K heard before it is in it. "Both" (the owner,
@@ -2315,7 +2315,7 @@ function War.Ground()
     return s.war
 end
 
---- The guildmates' ground: { [name] = { z = { [zone] = { k, d, wk, wd, f } }, wid = the week of wk and wd, c = class,
+--- The guildmates' ground: { [name] = { z = { [zone] = { k, d, wk, wd, f } }, wid = the round of wk and wd, c = class,
 --- at = when last heard, said = they said their own W } }. The made-up guildmates of /grudge debug warmap instead
 --- while they are on (Debug.lua).
 function GK.WarMates() return GK.warFakeGuild or War.Ground() end
@@ -2325,19 +2325,19 @@ function War.Of(who, make)
     local e = g[who]
     if type(e) == "table" and type(e.z) == "table" then return e end
     if not make or Count(g) >= MAX_BOARD then return nil end
-    e = { z = {}, wid = GK.WeekId(), at = time() }
+    e = { z = {}, wid = GK.RoundId(), at = time() }
     g[who] = e
     return e
 end
 
---- A guildmate's week, started over when the reset has passed.
-function War.Week(e)
-    local week = GK.WeekId()
-    if e.wid ~= week then
+--- A guildmate's round, started over on the 1st (GK.RoundId).
+function War.Round(e)
+    local round = GK.RoundId()
+    if e.wid ~= round then
         for _, z in pairs(e.z) do
             if type(z) == "table" then z.wk, z.wd = 0, 0 end
         end
-        e.wid = week
+        e.wid = round
     end
 end
 
@@ -2366,15 +2366,15 @@ function War.Count(who, id, kind, at)
     if not (GK.WarIsZone and GK.WarIsZone(id)) then return end
     local e = War.Of(who, true)
     if not e then return end
-    War.Week(e)
+    War.Round(e)
     local z = War.Zone(e, id)
     at = at or time()
-    local week = at >= GK.WeekStart() and 1 or 0     -- a G said again may be from before the reset
+    local this = at >= GK.RoundStart() and 1 or 0     -- a G said again may be from before the 1st
     if kind == "k" then
-        z.k, z.wk = z.k + 1, z.wk + week
+        z.k, z.wk = z.k + 1, z.wk + this
         if not z.f or at < z.f then z.f = at end
     else
-        z.d, z.wd = z.d + 1, z.wd + week
+        z.d, z.wd = z.d + 1, z.wd + this
     end
     e.at = time()
     War.Changed()
@@ -2945,7 +2945,7 @@ function War.On(sender, f)
     if not (wid and GK.WarIsZone) or not Allowed(sender, "w", 2 * War.MSGS) then return end
     local e = War.Of(sender, true)
     if not e then return end
-    War.Week(e)
+    War.Round(e)
     local fresh, now = wid == e.wid, time()
     e.c = GK.ValidClass(f[4]) or e.c
     for i = 5, 4 + War.PER_MSG do
@@ -3031,7 +3031,7 @@ function War.Say()
     end
     if #parts == 0 then return end
     table.sort(parts)
-    local head = Msg("W", PROTO, GK.WeekId(), select(2, UnitClass("player")))
+    local head = Msg("W", PROTO, GK.RoundId(), select(2, UnitClass("player")))
     for i = 1, #parts, War.PER_MSG do
         local text = head .. ";" .. table.concat(parts, ";", i, math.min(#parts, i + War.PER_MSG - 1))
         Paced(function() return text end)

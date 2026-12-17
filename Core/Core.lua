@@ -508,6 +508,27 @@ function GK.WeekStart()
     return math.floor(now / (7 * GK.DAY)) * 7 * GK.DAY
 end
 
+--- The War Map's round: a calendar month, from 00:00 UTC on the 1st to the next 1st ("la det resette den 1. i hver
+--- måned", the owner, 2026-12-17: a week was too short to take ground, all time too long to ever catch up). UTC, so
+--- every client turns it at the same moment. Named yyyymm (202612), which no week id (hours since 1970) ever is. The
+--- leaderboard stays weekly.
+function GK.RoundId(now)
+    local t = date("!*t", now or time())
+    return t.year * 100 + t.month
+end
+
+--- When the round we're in (or the one at now) began.
+function GK.RoundStart(now)
+    now = now or time()
+    local t = date("!*t", now)
+    return now - (t.day - 1) * GK.DAY - t.hour * 3600 - t.min * 60 - t.sec
+end
+
+--- When the round we're in (or the one at now) ends: the next 1st.
+function GK.RoundEnd(now)
+    return GK.RoundStart(GK.RoundStart(now) + 32 * GK.DAY)
+end
+
 --- This character's score this week, started over when the reset has passed.
 function GK.Week()
     local id = GK.WeekId()

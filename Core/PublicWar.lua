@@ -1,22 +1,24 @@
 -- Grudgekeeper - the War Map's Public tab (rule 9 in docs/public-board-rules.md): everyone on your faction with the
--- public board on says their own kills and assists per zone this week, and whoever has the most in a zone holds it.
+-- public board on says their own kills and assists per zone this round, and whoever has the most in a zone holds it.
+-- A round is a calendar month from the 1st (GK.RoundId, Core.lua; "la det resette den 1. i hver måned", the owner,
+-- 2026-12-17): long enough to take ground, short enough to catch up with someone.
 -- The owner asked for it ("skal vi legge til en public også ... så kan alle på serveren krige om områder") and picked A
 -- in all three choices, 2026-12-17 ("Yes, A for all"): players hold zones, not guilds; ours goes at most once an hour;
 -- and only with the board on and What you share at Everything. The page is UI/WarMap.lua's, beside Mine and Guild.
 -- One message, about the sender's own count, nothing relayed and no ask and answer (rules 5.1, 9.2):
---   M;1;level;class;weekId;side;zone,count;zone,count;...
+--   M;1;level;class;roundId;side;zone,count;zone,count;...
 --        up to MAX_ZONES zones, the ones with the most, each by its map id on the War Map; about 210 of the 255 bytes
 -- Public.lua puts the sum on the end and checks it, checks the level (rule 5.3) and hands over every field cleaned.
 -- Sending (9.2, 9.3): when the counts changed, at most once an hour. The hour is kept in the character's saved table, so
 -- a relog says nothing sooner: the map never says where a player is now.
--- What a receiver believes (9.4), held to the leaderboard's bounds (6.4): a zone's count never goes down in a week, nor
--- the whole; the whole grows at most GROW an hour from when the sender was first heard (a new one: from the week's
--- start), with an hour's worth on top for a fight; and it is never more than the kills and assists on their leaderboard
--- row, with as much on top as they could have made since that row was heard (the two go at their own times). A
--- message that breaks one hides the sender for the week, on the leaderboard too: one list (PublicScores.lua).
+-- What a receiver believes (9.4): a zone's count never goes down in a round, nor the whole; the whole grows at most
+-- GROW an hour from when the sender was first heard (a new one: from the round's start), with an hour's worth on top
+-- for a fight. Not the leaderboard's row: it is the week's, and a round's count is more than a week's from its second
+-- week on. A message that breaks one hides the sender for the round here, and for the week on the leaderboard
+-- (PublicScores.lua); one the leaderboard hid is not read here either.
 -- Kept (9.5): for each zone the PER_ZONE with the most, a new one taking the lowest's place only with more; a sender in
--- none of them is let go. Worst case per side and week: 43 zones of 10 entries, 430 senders' six fields, and our own
--- characters' on top.
+-- none of them is let go. Worst case per side and round: 43 zones of 10 entries, 430 senders' six fields, MAX_BAD
+-- liars, and our own characters' on top.
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")
 
@@ -31,6 +33,7 @@ local LAST_FIELD = 32                   -- Public.lua's Split gives at most this
 local LOOK = 60                         -- how often we look whether ours changed
 local AFTER_JOIN = 60
 local MAX_BODY = 255 - 9                -- Public.lua's MAX_BYTES, less the ';' and the sum it puts on the end
+local MAX_BAD = 100                     -- liars kept for the round: over it, the one kept longest goes
 
 local function Side()
     local f = UnitFactionGroup("player")
@@ -45,9 +48,9 @@ local function Int(v, lo, hi)
     return v
 end
 
---- This week's Public tab of our side: { week, z = { [zone] = { [who] = { n = kills and assists, f = first heard } } },
---- w = { [who] = { t0 = first heard, b = their whole then, sum = their whole now, t = last heard, c = class, mine } } }.
---- Made only when the board is on; a new week starts it over.
+--- This round's Public tab of our side: { round, z = { [zone] = { [who] = { n = kills and assists, f = first heard } } },
+--- w = { [who] = { t0 = first heard, b = their whole then, sum = their whole now, t = last heard, c = class, mine } },
+--- bad = { [who] = when they broke a bound } }. Made only when the board is on; a new round starts it over.
 local function Store()
     local side = Side()
     if not (side and GK.db) then return nil end
@@ -59,8 +62,10 @@ local function Store()
         s = {}
         GK.db.publicWar[side] = s
     end
-    local week = GK.WeekId()
-    if s.week ~= week or type(s.z) ~= "table" or type(s.w) ~= "table" then s.week, s.z, s.w = week, {}, {} end
+    local round = GK.RoundId()
+    if s.round ~= round or type(s.z) ~= "table" or type(s.w) ~= "table" or type(s.bad) ~= "table" then
+        s.round, s.z, s.w, s.bad, s.week = round, {}, {}, {}, nil      -- week: the store's key until 2026-12-17
+    end
     return s
 end
 
@@ -101,7 +106,7 @@ end
 -- ---------------------------------------------------------------------------
 -- Saying ours
 -- ---------------------------------------------------------------------------
---- Our own count per zone this week, the MAX_ZONES with the most: { { id, n, f }, ... }, most first.
+--- Our own count per zone this round, the MAX_ZONES with the most: { { id, n, f }, ... }, most first.
 local function Ours()
     local list = {}
     for id, z in pairs(GK.WarTotals()) do
@@ -141,23 +146,23 @@ function GK.PublicWarSay()
     if #list == 0 then return end
     local _, class = UnitClass("player")
     class = GK.ValidClass(class)
-    local head = table.concat({ "M", PROTO, GK.ValidLevel(UnitLevel("player")) or "", class or "", s.week, Side() }, ";")
+    local head = table.concat({ "M", PROTO, GK.ValidLevel(UnitLevel("player")) or "", class or "", s.round, Side() }, ";")
     local parts = {}
     for i, e in ipairs(list) do parts[i] = e.id .. "," .. e.n end
     -- one send: the smallest go until it fits with the sum on the end (Public.lua's 255 bytes, less ';' and 8 for it).
-    -- A week's real counts fit twenty with room to spare; only counts in the tens of thousands would not.
+    -- A month's real counts fit twenty with room to spare; only counts in the tens of thousands would not.
     while #parts > 1 and #head + 1 + #table.concat(parts, ";") > MAX_BODY do
         parts[#parts], list[#list] = nil, nil
     end
     local zones = table.concat(parts, ";")
     local said = type(GK.char.publicWar) == "table" and GK.char.publicWar or {}
     GK.char.publicWar = said
-    if said.week == s.week and said.zones == zones then return end
+    if said.round == s.round and said.zones == zones then return end
     local now = time()
     local since = now - (tonumber(said.at) or 0)
     if since >= 0 and since < EVERY then return end
     if GK.PublicSend(head .. ";" .. zones, "M") then
-        said.at, said.week, said.zones = now, s.week, zones
+        said.at, said.round, said.zones, said.week = now, s.round, zones, nil
         KeepMine(s, list, class, now)
     end
 end
@@ -165,14 +170,22 @@ end
 -- ---------------------------------------------------------------------------
 -- What a receiver believes
 -- ---------------------------------------------------------------------------
---- A count no honest client says: hidden for the week, on the leaderboard too, and off the tab.
+--- A count no honest client says: off the tab and hidden for the round, and for the week on the leaderboard. Over
+--- MAX_BAD liars the one hidden longest goes.
 local function Lie(s, who)
     if GK.PublicBreaksBound then GK.PublicBreaksBound(who) end
     Forget(s, who)
+    s.bad[who] = time()
+    local n, oldest, oldKey = 0, nil, nil
+    for k, t in pairs(s.bad) do
+        n = n + 1
+        if not oldest or t < oldest then oldest, oldKey = t, k end
+    end
+    if n > MAX_BAD then s.bad[oldKey] = nil end
     LIB.Fire("GK_WAR_PUBLIC")
 end
 
---- M: a player's own kills and assists per zone this week.
+--- M: a player's own kills and assists per zone this round.
 local function OnZones(who, f)
     if Int(f[2], PROTO, PROTO) == nil then return end
     local s = Store()
@@ -183,8 +196,8 @@ local function OnZones(who, f)
         GK.PublicOtherSide(who)                 -- rule 8.6
         return
     end
-    if Int(f[5], 0, 2 ^ 31) ~= s.week then return end   -- another week's: from before the reset, or a clock off
-    if GK.PublicBoundBroken and GK.PublicBoundBroken(who) then return end
+    if Int(f[5], 0, 2 ^ 31) ~= s.round then return end   -- another round's: from before the 1st, or a clock off
+    if s.bad[who] or (GK.PublicBoundBroken and GK.PublicBoundBroken(who)) then return end
     -- the zones: each once and well made, at most MAX_ZONES and nothing after the last. One the map doesn't have (a
     -- newer version's) counts in the whole but is not kept.
     local x, seen, sum, n = {}, {}, 0, 0
@@ -206,19 +219,14 @@ local function OnZones(who, f)
     if n == 0 then return end
     local now, r = time(), s.w[who]
     if r then
-        if sum < (r.sum or 0) then return Lie(s, who) end              -- the whole never goes down in a week
+        if sum < (r.sum or 0) then return Lie(s, who) end              -- the whole never goes down in a round
         for id, c in pairs(x) do
             local e = s.z[id] and s.z[id][who]
             if e and c < e.n then return Lie(s, who) end              -- nor a zone's
         end
     end
-    local hours = r and math.max(0, now - (r.t0 or now)) / 3600 or GK.PublicHoursIntoWeek()
+    local hours = math.max(0, now - (r and r.t0 or GK.RoundStart())) / 3600
     if sum - (r and r.b or 0) > GROW * (hours + 1) then return Lie(s, who) end
-    local row = GK.PublicScore and GK.PublicScore(who)
-    if row and not row.me and row.k then
-        local since = math.max(0, now - (row.t or now)) / 3600
-        if sum > row.k + row.a + GROW * (since + 1) then return Lie(s, who) end
-    end
     s.w[who] = { t0 = r and r.t0 or now, b = r and r.b or sum, sum = sum, t = now,
         c = GK.ValidClass(f[4]) or (r and r.c) }
     local gone = {}
@@ -242,7 +250,7 @@ GK.OnPublic("M", OnZones)
 -- ---------------------------------------------------------------------------
 -- For the War Map (UI/WarMap.lua)
 -- ---------------------------------------------------------------------------
---- Who holds each zone this week (rule 9.1), in GK.WarGuild's shape: { [zone] = { by = { [who] = kills and assists },
+--- Who holds each zone this round (rule 9.1), in GK.WarGuild's shape: { [zone] = { by = { [who] = kills and assists },
 --- first = { [who] = when they were first there }, dby = {}, own = who holds it } }, you as GK.WAR_YOU from your own
 --- fights. Not the players you hid (rule 5.5), nor any who broke a bound, nor this character's own row: yours is live.
 --- The made-up players of /grudge debug warmap instead while they are on.

@@ -199,7 +199,6 @@ function GK.PublicBreaksBound(who)
     if s then Hide(s, who, time()) end
 end
 
-GK.PublicHoursIntoWeek = HoursIntoWeek
 
 --- Could these numbers be true (rule 6.4)? r: the row we hold, or nil for a new one.
 local function Possible(x, r, now)

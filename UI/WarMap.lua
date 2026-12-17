@@ -9,7 +9,8 @@
 -- Guild, beside Mine: who in the guild holds each zone, by the most kills and assists there (Core/WarRecord.lua,
 -- GK.WarGuild), each guildmate's ground lined and named in their colour. Designed in the mockup (art/lab/pvpmap, round
 -- 10, 2026-12-16 and -17). Public, beside them while the public board is on: the same for everyone on your faction,
--- this week (Core/PublicWar.lua, rule 9 of docs/public-board-rules.md). Not in this build yet: the honeycomb's entry.
+-- this month (Core/PublicWar.lua, rule 9 of docs/public-board-rules.md). A round is a calendar month from the 1st
+-- (GK.RoundId): This month in Mine and Guild, and all of Public. Not in this build yet: the honeycomb's entry.
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")
 
@@ -61,7 +62,7 @@ local function Clamp(v, a, b) return v < a and a or (v > b and b or v) end
 --- A rim's tint: its colour a little lighter, as the band's top is in the mockup (the atlas darkens it to the foot).
 local function Light(c) return (c[1] + (255 - c[1]) * 0.3) / 255, (c[2] + (250 - c[2]) * 0.3) / 255, (c[3] + (236 - c[3]) * 0.3) / 255 end
 
--- war: "me" (Mine), "guild" (Guild, who holds what) or "public" (Public, the same for your faction this week); focus:
+-- war: "me" (Mine), "guild" (Guild, who holds what) or "public" (Public, the same for your faction this month); focus:
 -- the player whose ground alone is lit, or nil
 local S = { war = "me", mode = "all", range = "all", zone = nil, hov = nil, focus = nil }
 local body, map, page
@@ -86,12 +87,12 @@ local function Public() return S.war == "public" end
 --- Public is there while the public board is on (rule 7.3), or with the made-up players of /grudge debug warmap.
 local function PublicShown() return GK.warFakePublic ~= nil or (GK.PublicActive ~= nil and GK.PublicActive() == true) end
 
---- What counts: Kills or Deaths, and This week (since the weekly reset, as the leaderboard's week). In Guild and
---- Public, your kills and assists only: deaths take no ground, and a zone's own map shows yours. Public is this week's.
+--- What counts: Kills or Deaths, and This month (the round, since the 1st). In Guild and Public, your kills and
+--- assists only: deaths take no ground, and a zone's own map shows yours. Public is this month's.
 local function Keep(f)
     if (S.mode == "kills" or Ground()) and f.k == "D" then return false end
     if S.mode == "deaths" and not Ground() and f.k ~= "D" then return false end
-    if (S.range == "week" or Public()) and (f.t or 0) < GK.WeekStart() then return false end
+    if (S.range == "month" or Public()) and (f.t or 0) < GK.RoundStart() then return false end
     return true
 end
 
@@ -100,7 +101,7 @@ local bakes = 0                                  -- how many times HOLD was made
 local function Bake()
     if Public() and not PublicShown() then S.war, S.focus = "me", nil end      -- the board went off under it
     HOLD = GK.WarZones(GK.WarFights(), GK.WarZoneOf, Keep)
-    GHOLD = Public() and GK.WarPublic() or Ground() and GK.WarGuild(S.range == "week") or {}
+    GHOLD = Public() and GK.WarPublic() or Ground() and GK.WarGuild(S.range == "month") or {}
     bakes = bakes + 1
 end
 
@@ -607,7 +608,7 @@ local function DrawHex()
     if Ground() then
         none = true
         for _, t in pairs(GHOLD) do if t.own then none = false end end
-        map.empty:SetText(Public() and "Nobody holds a zone yet this week" or "Nobody in your guild holds a zone yet")
+        map.empty:SetText(Public() and "Nobody holds a zone yet this month" or "Nobody in your guild holds a zone yet")
         map.emptySmall:SetText(Public() and "Kills and assists by you and players on your faction fill it in."
             or "Kills and assists by you and your guildmates fill it in.")
     else
@@ -984,7 +985,17 @@ local DATE_W = 84                                -- a fight's "12 Dec, 19:01"
 local STUD = 20                                  -- a fight's stud: its cell of the marks, 10 across (16 of 64)
 local OLD_ALPHA = 0.4                            -- the stud of a fight from before the War Map, which has no mark
 local MODES = { { "all", "All fights" }, { "kills", "Kills" }, { "deaths", "Deaths" } }
-local RANGES = { { "all", "All time" }, { "week", "This week" } }
+local RANGES = { { "all", "All time" }, { "month", "This month" } }
+
+--- How long the round has left, in words: "14 days", "1 day", "5 hours".
+local function RoundLeft()
+    local left = GK.RoundEnd() - time()
+    if left >= 2 * GK.DAY then return ("%d days"):format(math.floor(left / GK.DAY)) end
+    if left >= GK.DAY then return "1 day" end
+    if left >= 2 * 3600 then return ("%d hours"):format(math.floor(left / 3600)) end
+    if left >= 3600 then return "1 hour" end
+    return "less than an hour"
+end
 local COUNT_HEAD = { all = "Fights", kills = "Kills", deaths = "Deaths" }
 
 --- The page's colours that differ by skin: the outcomes' words in the table, as the mockup's B has them (its --wonT and
@@ -1354,9 +1365,10 @@ local function BuildPage()
     end)
     page.empty = Label(page, GK.FADED, TEXT_FONT, 13, PAGE_W - 8)
     page.note = Label(page, GK.FADED, TEXT_FONT, 12, PAGE_W)
-    -- Public's in place of the range: it is this week's alone, and every count is the player's own (rules 6.2, 9.6)
+    -- Public's in place of the range: it is this month's alone, and every count is the player's own (rules 6.2, 9.6)
     page.pubLine = Label(page, GK.FADED, TEXT_FONT, 12, PAGE_W)
-    page.pubLine:SetText("This week, on your faction. Scores are self-reported.")
+    -- Guild's This month: when the round ends, beside it
+    page.roundLine = Label(page, GK.FADED, TEXT_FONT, 12)
 end
 
 --- A row of the table: a zone with its outcome and count, or one fight with its stud and when it was.
@@ -1533,7 +1545,7 @@ local function RenderGuild(zone, y)
         page.head.left:SetText("Zone")
         page.head.mid:SetText("")
         page.head.right:SetText("Held by")
-        page.empty:SetText(#held > 0 and "" or Public() and "Nobody holds a zone yet this week."
+        page.empty:SetText(#held > 0 and "" or Public() and "Nobody holds a zone yet this month."
             or "Nobody in your guild holds a zone yet.")
         if Public() then
             page.note:SetText(GK.warFakePublic and "Made-up players, to show the map. Type /grudge debug warmap off to see "
@@ -1570,7 +1582,7 @@ local function RenderGuild(zone, y)
         page.head.left:SetText("Kills and assists here")
         page.head.mid:SetText("")
         page.head.right:SetText("")
-        page.empty:SetText(#list > 0 and "" or Public() and "Nobody has a kill or assist here this week."
+        page.empty:SetText(#list > 0 and "" or Public() and "Nobody has a kill or assist here this month."
             or "Nobody in your guild has a kill or assist here yet.")
         page.note:SetText(GraveLine(t) or "")
     end
@@ -1634,6 +1646,16 @@ RenderPage = function()
         d:ClearAllPoints()
         d:SetPoint("TOPLEFT", (i - 1) * ((PAGE_W - 8) / 2 + 8), y)
         for _, m in ipairs(d.list) do if S[d.field] == m[1] then d:OverrideText(m[2]) end end
+    end
+    if Public() then
+        page.pubLine:SetText(("This month, on your faction. Scores are self-reported. Round ends in %s."):format(RoundLeft()))
+    end
+    local month = Ground() and not Public() and S.range == "month"
+    page.roundLine:SetShown(month)
+    if month then
+        page.roundLine:ClearAllPoints()
+        page.roundLine:SetPoint("LEFT", page.rangeDrop, "RIGHT", 10, 0)
+        page.roundLine:SetText("Ends in " .. RoundLeft())
     end
     y = y - 34
     if Ground() then

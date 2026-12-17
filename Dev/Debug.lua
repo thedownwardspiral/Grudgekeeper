@@ -1587,7 +1587,7 @@ do
     local function FakeGuild()
         local g, now = {}, time()
         for i, m in ipairs(FAKE_GUILD) do
-            local e = { z = {}, wid = GK.WeekId(), c = m[2], at = now, said = true }
+            local e = { z = {}, wid = GK.RoundId(), c = m[2], at = now, said = true }
             for j, id in ipairs(m[3]) do
                 local k = 4 + (i * 3 + j * 5) % 9
                 e.z[id] = { k = k, d = j, wk = math.floor(k / 2), wd = 0, f = now - 86400 * (i + j) }
@@ -1598,7 +1598,7 @@ do
         return g
     end
 
-    -- Made-up players on your faction for the War Map's Public view: this week's kills and assists, some in the made-up
+    -- Made-up players on your faction for the War Map's Public view: this month's kills and assists, some in the made-up
     -- guild's zones, so the two views differ
     local FAKE_PUBLIC = {
         { "Aldric Vane", "PALADIN", { [1436] = 14, [1433] = 6 } }, { "Mora Quickfen", "ROGUE", { [1431] = 9, [1434] = 4 } },

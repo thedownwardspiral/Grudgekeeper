@@ -216,10 +216,11 @@ end
 GK.WAR_YOU = "@you"                              -- you, among the guildmates' names: no name has an @
 
 --- A count per zone of the honeycomb, from fights (yours, never the made-up ones, when nil): { [zone] = { k = kills
---- and assists, d = deaths, wk, wd = the same since this week's reset, f = when the first kill or assist there was } },
+--- and assists, d = deaths, wk, wd = the same this round, since the 1st (GK.RoundStart; the week until 2026-12-17),
+--- f = when the first kill or assist there was } },
 --- and when the last fight was.
 function GK.WarTotals(fights)
-    local out, last, week = {}, 0, GK.WeekStart()
+    local out, last, from = {}, 0, GK.RoundStart()
     for _, f in ipairs(fights or OwnFights()) do
         local t = type(f.t) == "number" and f.t or 0
         if t > last then last = t end
@@ -230,7 +231,7 @@ function GK.WarTotals(fights)
                 z = { k = 0, d = 0, wk = 0, wd = 0 }
                 out[id] = z
             end
-            local now = t >= week
+            local now = t >= from
             if f.k == "D" then
                 z.d = z.d + 1
                 if now then z.wd = z.wd + 1 end
@@ -246,13 +247,13 @@ end
 
 --- Who holds each zone: { [zone] = { by = { [who] = kills and assists }, dby = { [who] = deaths }, own = who holds it,
 --- grave = who died there most } }, who a guildmate's name or GK.WAR_YOU. A zone with deaths only is held by nobody.
---- week: this week's fights only.
-function GK.WarGuild(week)
-    local out, wid = {}, GK.WeekId()
-    local function Add(who, id, z, thisWeek)
+--- round: this round's fights only (the month, GK.RoundId).
+function GK.WarGuild(round)
+    local out, rid = {}, GK.RoundId()
+    local function Add(who, id, z, thisRound)
         local k, d
-        if week then
-            k, d = thisWeek and z.wk or 0, thisWeek and z.wd or 0
+        if round then
+            k, d = thisRound and z.wk or 0, thisRound and z.wd or 0
         else
             k, d = z.k, z.d
         end
@@ -270,7 +271,7 @@ function GK.WarGuild(week)
     for who, e in pairs(GK.WarMates and GK.WarMates() or {}) do
         if who ~= GK.WAR_YOU and type(e) == "table" and type(e.z) == "table" then
             for id, z in pairs(e.z) do
-                if type(z) == "table" and GK.WarIsZone(id) then Add(who, id, z, e.wid == wid) end
+                if type(z) == "table" and GK.WarIsZone(id) then Add(who, id, z, e.wid == rid) end
             end
         end
     end

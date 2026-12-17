@@ -247,30 +247,33 @@ to this file.
 Planned and built 2026-12-17 (Core/PublicWar.lua; "Build it now"), and not yet seen in the game. The owner asked for it ("skal vi legge til en public også for de som liker å ha på "public". så kan alle
 på serveren krige om områder") and picked A in all three choices ("Yes, A for all"). The design document, with a Public
 tab of made-up players: https://claude.ai/artifact/LyM6QuBXcCgmS5NCbLDaVV
+The round went from a week to a calendar month the same day ("kanskje en månedlig reset er bedre ... la det resette
+den 1. i hver måned", and "Yes, A, A, A"): a week was too short to take ground, and all time too long to ever catch up.
 
 9.1 The War Map gets a third tab, Public, beside Mine and Guild. It works like Guild, with everyone on your faction who
-    has the board on: a zone is held by whoever has the most kills and assists there this week, and a tie stays with
-    whoever held it first. Deaths take no ground. It is weekly only and starts again on the game's weekly reset, with
-    the leaderboard (6.1), and it shows only while the switch is on (7.3). The channel is your faction's (8.1), so the
+    has the board on: a zone is held by whoever has the most kills and assists there this round, and a tie stays with
+    whoever held it first. Deaths take no ground. A round is a calendar month, from 00:00 UTC on the 1st, and the tab
+    starts again then; the leaderboard stays weekly (6.1). It shows only while the switch is on (7.3). The channel is your faction's (8.1), so the
     other faction is never on it. Players hold zones one by one, not guilds: a guild's name would be the sender's own
     word, and anyone could write any guild. **Picked**
-9.2 One message, about the sender's own kills and assists per zone this week:
-    `M;1;level;class;weekId;side;zone,count;zone,count;...`, with up to 20 zones, the ones with the most, each by the
+9.2 One message, about the sender's own kills and assists per zone this round:
+    `M;1;level;class;roundId;side;zone,count;zone,count;...`, the round as yyyymm (202612), with up to 20 zones, the ones with the most, each by the
     War Map's map id, and the checksum on the end (5.2). That is about 210 of the 255 bytes, so it is never split (8.4). It
     goes when its numbers changed, and at most once an hour, so the map never says where a player is now; the hour
     holds across a relog. **Picked**
 9.3 It goes while the board is on and What you share is Everything, as a sighting does (7.6). At anything else, none
     goes, and the tab still shows everyone else's. **Picked**
-9.4 What a receiver believes, held to the leaderboard's bounds (6.4): a zone's number never goes down within a week; all
-    the zones together are never more than the kills and assists on the sender's leaderboard row, when one is held; and
-    they grow at most 150 an hour (50 kills and 100 assists), counted as there. A message that breaks one hides the
-    sender for the rest of the week, in the same list as 6.4. Hide this player (5.5) drops it, and the level is held as
-    in 5.3.
-9.5 A client keeps, for each zone, the 10 players with the most there this week, and its own characters on top: at most
-    430 rows. A new one takes the place of the lowest in that zone, never of a higher one.
+9.4 What a receiver believes: a zone's number never goes down within a round, nor all the zones together; and they
+    grow at most 150 an hour (50 kills and 100 assists), counted from when the sender was first heard, or from the 1st
+    for a new one. The leaderboard's row is no bound: it is the week's, and a round's count is more from its second
+    week on. A message that breaks one hides the sender for the rest of the round here, and for the week on the
+    leaderboard (6.4); one the leaderboard hid is not read here either. Hide this player (5.5) drops it, and the level
+    is held as in 5.3.
+9.5 A client keeps, for each zone, the 10 players with the most there this round, and its own characters on top: at
+    most 430 rows, and 100 who broke a bound. A new one takes the place of the lowest in that zone, never of a higher one.
 9.6 The tab shows what Guild shows: how many zones are yours, who holds the most, and who holds each zone; on a zone,
-    its 10 with the most and what you need to take it. Its page says "This week, on your faction. Scores are
-    self-reported." Names go on banners in class colours, and you in gold.
+    its 10 with the most and what you need to take it. Its page says "This month, on your faction. Scores are
+    self-reported. Round ends in 14 days." Names go on banners in class colours, and you in gold.
 
 ## Still to learn in the game, before any code (#14)
 
