@@ -3,10 +3,11 @@
 -- warmap_* atlases, made from the mockup's layout I, the owner's pick of 2026-12-17). A zone is won, even or lost by
 -- your own kills and assists against your deaths there (Core/WarRecord.lua). The log fills it from day one: a fight
 -- from before the War Map kept its zone, and a whole zone needs nothing more.
--- On the left the honeycomb: the wheel zooms, a drag moves it, a click opens a zone, a right-click goes back. On the
--- right the page: what you did on the map, or in the zone you opened.
+-- On the left the honeycomb: the wheel zooms, a drag moves it, a click opens a zone, a right-click goes back. A zone
+-- opens on its own map, the game's, whole and in colour (Core/WarZoneArt.lua), with a mark where each fight was; they
+-- land one by one as it opens. On the right the page: what you did on the map, or in the zone you opened.
 -- Designed in the mockup (art/lab/pvpmap, round 10, 2026-12-16 and -17). Not in this build yet: the Guild tab with
--- its banners, a zone's own map with a mark per fight, and the honeycomb's entry.
+-- its banners, and the honeycomb's entry.
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")
 
@@ -20,6 +21,9 @@ local MAP_W, GAP = 700, 18
 local ZOOM_MAX = 3                               -- the closest zoom, against the whole honeycomb
 local FILL = { 0.42, 0.56, 0.7, 0.85, 1 }        -- how much of a won zone's painting shows in colour, by GK.WarLevel
 local ROW_H = 26
+local ZONE_FIT = 0.97                            -- how much of the box a zone's map fills (the mockup's landInZone)
+local SPREAD, LANDED = 1.4, 2.3                  -- a zone's fights land one by one over 1.4 s, the last done by 2.3
+local MARK_R, MARK_HOV = 5, 6.2                  -- a mark's radius, and under the mouse (the mockup's dot)
 
 -- The skins' colours (the mockup's): the outcomes, Won gold and Lost red on the map and the page alike (the owner,
 -- 2026-12-17: "lost soner kan være rød tint"), the kill and death views, a zone's bare ground, the edge of a zone
@@ -44,7 +48,10 @@ local function Light(c) return (c[1] + (255 - c[1]) * 0.3) / 255, (c[2] + (250 -
 local S = { mode = "all", range = "all", zone = nil, hov = nil }
 local body, map, page
 local W, H, PAGE_W = MAP_W, 0, 0
-local cam = { x = 0, y = 0, k = 1, k0 = 1 }
+local hcam = { x = 0, y = 0, k = 1, k0 = 1 }     -- the honeycomb's camera
+local zcam = { x = 0, y = 0, k = 1, k0 = 1 }     -- the camera on a zone's own map
+local cam = hcam                                 -- the one in use (Draw picks it)
+local sheet                                      -- the zone's own map last put up: its id, size, squares and marks
 local HEX, COAST = {}, {}                        -- the zones as drawn, and the coast's lines
 local byId = {}                                  -- [map id] = its cell
 local HOLD = {}                                  -- GK.WarZones under the page's filters
@@ -112,12 +119,18 @@ local function Keep(f)
     return true
 end
 
-local function Bake() HOLD = GK.WarZones(GK.WarFights(), ZoneOf, Keep) end
+local bakes = 0                                  -- how many times HOLD was made: a zone's marks follow it
+
+local function Bake()
+    HOLD = GK.WarZones(GK.WarFights(), ZoneOf, Keep)
+    bakes = bakes + 1
+end
 
 -- ---------------------------------------------------------------------------
 -- The words
 -- ---------------------------------------------------------------------------
 local OUTCOME = { mine = "Won", even = "Even", theirs = "Lost" }
+local WHAT = { K = "You killed them", A = "Assist", D = "Killed you" }
 
 local function KillsAssists(n) return n == 1 and "1 kill or assist" or n .. " kills and assists" end
 local function Deaths(n) return n == 1 and "1 death" or n .. " deaths" end
@@ -154,9 +167,21 @@ local function Fit()
             x1, y1 = math.max(x1, x + r), math.max(y1, y + r * S3 / 2)
         end
     end
-    cam.b = { x0, y0, x1, y1 }
-    cam.k0 = math.min(W / (x1 - x0), H / (y1 - y0)) * 0.96
-    cam.k, cam.x, cam.y = cam.k0, (x0 + x1) / 2, (y0 + y1) / 2
+    hcam.b = { x0, y0, x1, y1 }
+    hcam.k0 = math.min(W / (x1 - x0), H / (y1 - y0)) * 0.96
+    hcam.k, hcam.x, hcam.y = hcam.k0, (x0 + x1) / 2, (y0 + y1) / 2
+    -- the background's middle, where its compass is, in the sea between the continents (the owner, 2026-12-17:
+    -- "bakgrunnen er ikke sentrert mellom kontinentene": Kalimdor is the wider, so the honeycomb's middle is in it),
+    -- and its size: the art is 3 x 2f, and covers the whole box at the fit however far that moves it
+    local kx, ex = -math.huge, math.huge
+    for _, c in ipairs(HEX) do
+        for i = 1, #c.cells, 2 do
+            if c.cont == 1414 then kx = math.max(kx, c.cells[i] + r) else ex = math.min(ex, c.cells[i] - r) end
+        end
+    end
+    hcam.bgx = (kx > -math.huge and ex < math.huge) and (kx + ex) / 2 or (x0 + x1) / 2
+    local dx = math.abs(hcam.bgx - (x0 + x1) / 2)
+    hcam.bgf = math.max((W / hcam.k0 + 2 * dx) / 3, H / hcam.k0 / 2)
 end
 
 --- The view never leaves the honeycomb; a side narrower than the view stays in the middle.
@@ -173,7 +198,7 @@ local function Coords(t, c)
 end
 
 local function Tex(c, file, layer, sub)
-    local t = map:CreateTexture(nil, layer, nil, sub)
+    local t = map.hex:CreateTexture(nil, layer, nil, sub)
     t:SetTexture(MEDIA .. file)
     Coords(t, c)
     return t
@@ -192,12 +217,12 @@ local function NewCell(c)
     c.edge = Tex(c, "warmap_rim", "OVERLAY", 0)
     c.rim = Tex(c, "warmap_rim", "OVERLAY", 1)
     c.glow = Tex(c, "warmap_rim", "OVERLAY", 2)
-    c.label = map:CreateFontString(nil, "OVERLAY")
+    c.label = map.hex:CreateFontString(nil, "OVERLAY")
     c.label:SetDrawLayer("OVERLAY", 7)               -- over every rim, so a neighbour never cuts a name
     c.label:SetJustifyH("CENTER")
     c.label:SetJustifyV("MIDDLE")
     c.label:SetWordWrap(true)
-    c.num = map:CreateFontString(nil, "OVERLAY")
+    c.num = map.hex:CreateFontString(nil, "OVERLAY")
     c.num:SetDrawLayer("OVERLAY", 7)
 end
 
@@ -228,18 +253,21 @@ local function Place(tex, x, y, w, h)
     tex:SetSize(w, h)
 end
 
---- Lay every cell, the coast and the background where the camera has them, in the look they have now.
-local function Draw()
-    if not map then return end
-    local P, r = Skin(), GK.WarHex.r * cam.k
-    -- the background, under the whole honeycomb at the fit and zoomed with it (its art is 3:2, kept in a 2:1 file)
-    local b = cam.b
-    local f = math.max(W / cam.k0 / 3, H / cam.k0 / 2)
-    local bx, by = ToScreen((b[1] + b[3]) / 2 - 1.5 * f, (b[2] + b[4]) / 2 - f)
-    map.bg:SetTexture(MEDIA .. P.bg)
+--- The background, its compass between the continents: on the honeycomb it zooms and moves with it, under a zone's
+--- map it stays as it is at the fit. Its art is 3:2, kept in a 2:1 file.
+local function PlaceBg(k, cx, cy)
+    local f, b = hcam.bgf, hcam.b
+    local x = (hcam.bgx - 1.5 * f - cx) * k + W / 2
+    local y = ((b[2] + b[4]) / 2 - f - cy) * k + H / 2
+    map.bg:SetTexture(MEDIA .. Skin().bg)
     map.bg:ClearAllPoints()
-    map.bg:SetPoint("TOPLEFT", map, "TOPLEFT", bx, -by)
-    map.bg:SetSize(3 * f * cam.k, 2 * f * cam.k)
+    map.bg:SetPoint("TOPLEFT", map, "TOPLEFT", x, -y)
+    map.bg:SetSize(3 * f * k, 2 * f * k)
+end
+
+--- Lay every cell and the coast where the camera has them, in the look they have now.
+local function DrawHex()
+    local P, r = Skin(), GK.WarHex.r * cam.k
     -- the coast: a broad faint line for the shallows, a fine one for the shore
     local w = math.max(1.6, r * 0.07)
     for _, c in ipairs(COAST) do
@@ -331,6 +359,261 @@ local function Draw()
     map.emptySmall:SetShown(none)
 end
 
+-- ---------------------------------------------------------------------------
+-- A zone's own map: "når de er klikket inn ... vises det bare som om du klikker inn på vanlig map sone" (the owner,
+-- 2026-12-16), and "jeg kan ikke klikke meg inn på hver enkelt sone og få kart med kill/death locations" (2026-12-17).
+-- The game's base map is bare parchment and mountains, and the game gives an addon only the pieces this character has
+-- explored, so every piece comes from Core/WarZoneArt.lua: the whole zone in colour, as the mockup shows it. On it a
+-- mark where each fight was (the mockup's dot), landing one by one as the zone opens (its landing: a flash, a ring
+-- running out and a gold one behind it).
+-- ---------------------------------------------------------------------------
+local TILE = 256
+local tiles = {}                                 -- the map's textures, used again from zone to zone
+local marks = {}                                 -- [i] = mark i's textures: its stud, and the flash and rings it lands with
+local spotOf = setmetatable({}, { __mode = "k" }) -- [fight] = its place on the open zone's map, or false for none
+local rectOf = {}                                -- ["map:zone"] = where a map under a zone lies on it, or false
+local entry                                      -- { t0 } while the open zone's fights are landing
+
+local function Pow2(p)
+    local f = 16
+    while f < p do f = f * 2 end
+    return f
+end
+
+--- One square of the zone's map, cut at the map's edge: file, its place and size on the map, and how much of its file
+--- that is (u, v). Returns how many squares are up.
+local function Square(n, file, x, y, w, h, u, v, sub)
+    local cw, ch = math.min(w, sheet.lw - x), math.min(h, sheet.lh - y)
+    if cw <= 0 or ch <= 0 then return n end
+    n = n + 1
+    local t = tiles[n]
+    if not t then
+        t = map.zone:CreateTexture(nil, "ARTWORK")
+        tiles[n] = t
+    end
+    t:SetDrawLayer("ARTWORK", sub)
+    t:SetTexture(file, nil, nil, "TRILINEAR")
+    t:SetTexCoord(0, u * cw / w, 0, v * ch / h)
+    t:Show()
+    sheet.squares[n] = { t = t, x = x, y = y, w = cw, h = ch }
+    return n
+end
+
+--- Put zone id's own map up, or return false where the game has none for it (the zone then opens on the honeycomb).
+local function Sheet(id)
+    local ok, layers = pcall(C_Map.GetMapArtLayers, id)
+    local L = ok and type(layers) == "table" and layers[1]
+    local ok2, files = pcall(C_Map.GetMapArtLayerTextures, id, 1)
+    if not (type(L) == "table" and (L.layerWidth or 0) > 0 and (L.layerHeight or 0) > 0 and (L.tileWidth or 0) > 0
+        and (L.tileHeight or 0) > 0 and ok2 and type(files) == "table" and #files > 0) then
+        return false
+    end
+    sheet = { id = id, lw = L.layerWidth, lh = L.layerHeight, squares = {}, marks = {} }
+    local n, tw, th = 0, L.tileWidth, L.tileHeight
+    local cols = math.ceil(sheet.lw / tw)
+    for i, file in ipairs(files) do
+        n = Square(n, file, ((i - 1) % cols) * tw, math.floor((i - 1) / cols) * th, tw, th, 1, 1, 0)
+    end
+    -- every piece, as Blizzard's MapExplorationPinMixin lays one: squares of 256, the last of a row or column as wide
+    -- as what is left, in a file of the next power of two
+    for _, p in ipairs(GK.WarZoneArt and GK.WarZoneArt[id] or {}) do
+        local x, y, w, h = p[1], p[2], p[3], p[4]
+        local nw, nh = math.ceil(w / TILE), math.ceil(h / TILE)
+        for j = 1, nh do
+            local ph = j < nh and TILE or h - TILE * (nh - 1)
+            local fh = j < nh and TILE or Pow2(ph)
+            for k = 1, nw do
+                local pw = k < nw and TILE or w - TILE * (nw - 1)
+                local fw = k < nw and TILE or Pow2(pw)
+                local file = p[4 + (j - 1) * nw + k]
+                if file then n = Square(n, file, x + TILE * (k - 1), y + TILE * (j - 1), pw, ph, pw / fw, ph / fh, 1) end
+            end
+        end
+    end
+    for i = n + 1, #tiles do tiles[i]:Hide() end
+    -- its camera: the whole map in the box
+    zcam.b = { 0, 0, sheet.lw, sheet.lh }
+    zcam.k0 = math.min(W / sheet.lw, H / sheet.lh) * ZONE_FIT
+    zcam.k, zcam.x, zcam.y = zcam.k0, sheet.lw / 2, sheet.lh / 2
+    spotOf = setmetatable({}, { __mode = "k" })
+    return true
+end
+
+--- Where a fight was on the open zone's map, in its pixels, or nil: a fight from before the War Map, one the game gave
+--- no spot (indoors, in an instance), or one on a map that does not lie on this one.
+local function SpotOf(f)
+    local s = spotOf[f]
+    if s ~= nil then return s or nil end
+    s = false
+    if type(f.m) == "number" and type(f.x) == "number" and type(f.y) == "number" then
+        local x, y = f.x / 1000, f.y / 1000
+        if f.m ~= sheet.id then                  -- a map under the zone: a cave, a town
+            local key = f.m .. ":" .. sheet.id
+            local rc = rectOf[key]
+            if rc == nil then
+                local ok, minX, maxX, minY, maxY = pcall(C_Map.GetMapRectOnMap, f.m, sheet.id)
+                rc = ok and type(minX) == "number" and type(maxX) == "number" and type(minY) == "number"
+                    and type(maxY) == "number" and maxX > minX and maxY > minY and { minX, maxX, minY, maxY } or false
+                rectOf[key] = rc
+            end
+            if rc then x, y = rc[1] + x * (rc[2] - rc[1]), rc[3] + y * (rc[4] - rc[3]) else x = nil end
+        end
+        if x and x >= 0 and x <= 1 and y >= 0 and y <= 1 then s = { x * sheet.lw, y * sheet.lh } end
+    end
+    spotOf[f] = s
+    return s or nil
+end
+
+--- The open zone's fights that kept a spot, under the page's filters, oldest first: the order they land in.
+local function Marks()
+    local t, out = HOLD[sheet.id], {}
+    if not t then return out end
+    for i = #t.list, 1, -1 do
+        local f = t.list[i]
+        local s = SpotOf(f)
+        if s then out[#out + 1] = { f = f, x = s[1], y = s[2] } end
+    end
+    return out
+end
+
+--- Cell i of Media/warmap_marks.tga: 8 to a row of 64 pixels, 2 rows (tools: art/lab/pvpmap/tools/game_marks.py).
+local function Cell(t, i)
+    local col, row = i % 8, math.floor(i / 8)
+    t:SetTexCoord(col / 8, (col + 1) / 8, row / 2, (row + 1) / 2)
+end
+
+local function Centre(t, x, y, size)
+    t:ClearAllPoints()
+    t:SetPoint("CENTER", map, "TOPLEFT", x, -y)
+    t:SetSize(size, size)
+end
+
+local function MarkTex(i)
+    local m = marks[i]
+    if m then return m end
+    m = { flash = map.zone:CreateTexture(nil, "OVERLAY", nil, 0), ring = map.zone:CreateTexture(nil, "OVERLAY", nil, 1),
+        gold = map.zone:CreateTexture(nil, "OVERLAY", nil, 1), dot = map.zone:CreateTexture(nil, "OVERLAY", nil, 3) }
+    for _, t in pairs(m) do t:SetTexture(MEDIA .. "warmap_marks") end
+    Cell(m.ring, 8)
+    Cell(m.gold, 9)
+    Cell(m.flash, 10)
+    marks[i] = m
+    return m
+end
+
+local function Out(p) return 1 - (1 - p) ^ 3 end
+local function BackOut(p) return 1 + 2.9 * (p - 1) ^ 3 + 1.9 * (p - 1) ^ 2 end
+local function Toward(c, t) return (c[1] + (255 - c[1]) * t) / 255, (c[2] + (250 - c[2]) * t) / 255, (c[3] + (236 - c[3]) * t) / 255 end
+
+--- A mark landing, `land` seconds in: a soft flash where it lands, a bright ring running out, a gold one just behind.
+local function Landing(m, x, y, land, c)
+    local on = land ~= nil and land > 0
+    local p0, p1, p2 = on and land / 0.48 or 1, on and land / 0.78 or 1, on and (land - 0.15) / 0.62 or 1
+    m.flash:SetShown(p0 < 1)
+    m.ring:SetShown(p1 < 1)
+    m.gold:SetShown(p2 > 0 and p2 < 1)
+    if p0 < 1 then
+        local r, g, b = Toward(c, 0.55)
+        m.flash:SetVertexColor(r, g, b, 0.7 * (1 - p0))
+        Centre(m.flash, x, y, 64 * 16 / 30)       -- 16 out, in a cell that fades out at 30
+    end
+    if p1 < 1 then
+        local r, g, b = Toward(c, 0.18)
+        m.ring:SetVertexColor(r, g, b, 0.95 * (1 - p1) ^ 1.3)
+        Centre(m.ring, x, y, 64 * (MARK_R + 27 * Out(p1)) / 28)
+    end
+    if p2 > 0 and p2 < 1 then
+        m.gold:SetVertexColor(240 / 255, 200 / 255, 110 / 255, 0.6 * (1 - p2))
+        Centre(m.gold, x, y, 64 * (MARK_R + 15 * Out(p2)) / 28)
+    end
+end
+
+--- Lay the open zone's marks where the camera has them; while they land, each as far as it has come.
+local function PlaceMarks()
+    local list, el = sheet.marks, entry and GetTime() - entry.t0
+    local n, P = #list, Skin()
+    local first = GK.Classic() and 3 or 0        -- the cells: kill, death, assist, on Parchment then on Classic
+    local hov
+    for i, mk in ipairs(list) do
+        local m = MarkTex(i)
+        local x, y = ToScreen(mk.x, mk.y)
+        local r, land = S.mark == mk.f and MARK_HOV or MARK_R, nil
+        if el then
+            land = el - (n > 1 and (i - 1) / (n - 1) or 0) * SPREAD
+            r = land > 0 and r * BackOut(Clamp(land / 0.36, 0, 1)) or 0
+        end
+        Cell(m.dot, first + (mk.f.k == "D" and 1 or (mk.f.k == "A" and 2 or 0)))
+        Centre(m.dot, x, y, 4 * r)                 -- a stud's r is 16 of its cell's 64
+        m.dot:SetShown(r >= 0.25)
+        mk.sx, mk.sy, mk.shown = x, y, r >= 0.25
+        Landing(m, x, y, land, mk.f.k == "D" and P.death or P.kill)
+        if S.mark == mk.f and mk.shown then hov = mk end
+    end
+    for i = n + 1, #marks do
+        local m = marks[i]
+        m.dot:Hide()
+        m.flash:Hide()
+        m.ring:Hide()
+        m.gold:Hide()
+    end
+    -- the one under the mouse: a glow and a ring round it
+    map.hovMark:SetShown(hov ~= nil)
+    if hov then Centre(map.hovMark, hov.sx, hov.sy, 32) end
+end
+
+--- Lay the zone's map and its marks where the camera has them.
+local function DrawZone()
+    for _, q in ipairs(sheet.squares) do
+        local x, y = ToScreen(q.x, q.y)
+        Place(q.t, x, y, q.w * cam.k, q.h * cam.k)
+    end
+    if sheet.baked ~= bakes then sheet.marks, sheet.baked = Marks(), bakes end
+    PlaceMarks()
+end
+
+--- Whether a zone's own map is up.
+local function InZone() return sheet ~= nil and S.zone == sheet.id end
+
+--- Lay the map: the honeycomb, or the zone opened on its own map.
+local function Draw()
+    if not map then return end
+    local zone = InZone()
+    cam = zone and zcam or hcam
+    map.hex:SetShown(not zone)
+    map.zone:SetShown(zone)
+    if zone then
+        PlaceBg(hcam.k0, (hcam.b[1] + hcam.b[3]) / 2, (hcam.b[2] + hcam.b[4]) / 2)
+        DrawZone()
+    else
+        PlaceBg(hcam.k, hcam.x, hcam.y)
+        DrawHex()
+    end
+end
+
+--- The zone's fights land: from now, one by one.
+local function Land()
+    entry = { t0 = GetTime() }
+    map.zone:SetScript("OnUpdate", function(self)
+        if not (entry and sheet) or GetTime() - entry.t0 > LANDED then
+            entry = nil
+            self:SetScript("OnUpdate", nil)
+        end
+        if sheet then PlaceMarks() end
+    end)
+end
+
+--- The mark under a point of the zone's map, or nil.
+local function MarkAt(sx, sy)
+    local best, bd = nil, (MARK_HOV + 3) ^ 2
+    for _, mk in ipairs(sheet.marks) do
+        if mk.shown then
+            local d = (mk.sx - sx) ^ 2 + (mk.sy - sy) ^ 2
+            if d <= bd then best, bd = mk, d end
+        end
+    end
+    return best
+end
+
 --- The zone under a point of the map, or nil.
 local function ZoneAt(sx, sy)
     local r = GK.WarHex.r * cam.k
@@ -379,9 +662,29 @@ local function Tip(c)
     GameTooltip:Show()
 end
 
+--- A mark's fight: who, their level and what happened, and when.
+local function MarkTip(f)
+    if not f then
+        GameTooltip:Hide()
+        return
+    end
+    GameTooltip:SetOwner(map, "ANCHOR_CURSOR")
+    GameTooltip:SetText(GK.Show(f.n), 1, 1, 1)
+    GameTooltip:AddLine((f.l and ("Level " .. f.l .. ", ") or "") .. WHAT[f.k], 1, 0.82, 0)
+    if f.t then GameTooltip:AddLine(date("%d %b, %H:%M", f.t), 0.8, 0.8, 0.8) end
+    GameTooltip:Show()
+end
+
+--- Open a zone on its own map, its fights landing (or on the honeycomb, where the game has no map for it), or with
+--- nil go back to the honeycomb as it was.
 local function Open(id)
-    S.zone = id
+    S.zone, S.mark = id, nil
     if page then page.offset = 0 end
+    GameTooltip:Hide()
+    if id and Sheet(id) then
+        S.hov = nil
+        Land()
+    end
     Draw()
     RenderPage()
 end
@@ -570,8 +873,6 @@ local function BuildPage()
     page.grow:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
-local WHAT = { K = "You killed them", A = "Assist", D = "Killed you" }
-
 --- A row of the list: a zone with its count and outcome, or one fight.
 local function FillRow(row, item, zones)
     row:Show()
@@ -697,6 +998,57 @@ end
 -- ---------------------------------------------------------------------------
 -- The body, built the first time the tab is up
 -- ---------------------------------------------------------------------------
+-- Forever's heavy bronze frame round the map, as the mockup has it (its border-image: 64 of the art's 160 pixels drawn
+-- at 32, 11 out over the map's edge). The owner, 2026-12-17: "bruker ikke riktige rammer" - it had a tooltip's thin edge.
+local FRAME_ATLAS = { "heavybronze-frame-basic", "heavybronze-frame-basic-c60" }
+local FRAME_EDGE, FRAME_CUT, FRAME_OUT = 32, 0.4, 11
+
+--- The frame, its corners kept as drawn at any size, or the tooltip's edge where the game has no such atlas. Returns
+--- the frame and how far out of the map it goes.
+local function BronzeFrame(parent)
+    local info
+    for _, name in ipairs(FRAME_ATLAS) do
+        local ok, i = pcall(C_Texture.GetAtlasInfo, name)
+        if ok and type(i) == "table" and (i.file or i.filename) then
+            info = i
+            break
+        end
+    end
+    if not info then
+        local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+        f:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14 })
+        return f, 4
+    end
+    local f = CreateFrame("Frame", nil, parent)
+    local file, l, r, t, b = info.file or info.filename, info.leftTexCoord, info.rightTexCoord, info.topTexCoord,
+        info.bottomTexCoord
+    local u = { l, l + (r - l) * FRAME_CUT, r - (r - l) * FRAME_CUT, r }
+    local v = { t, t + (b - t) * FRAME_CUT, b - (b - t) * FRAME_CUT, b }
+    f.pieces = {}
+    local function Piece(col, row)
+        local p = f:CreateTexture(nil, "ARTWORK")
+        p:SetTexture(file)
+        p:SetTexCoord(u[col], u[col + 1], v[row], v[row + 1])
+        f.pieces[#f.pieces + 1] = p
+        return p
+    end
+    local tl, tr, bl, br = Piece(1, 1), Piece(3, 1), Piece(1, 3), Piece(3, 3)
+    for _, c in ipairs({ { tl, "TOPLEFT" }, { tr, "TOPRIGHT" }, { bl, "BOTTOMLEFT" }, { br, "BOTTOMRIGHT" } }) do
+        c[1]:SetSize(FRAME_EDGE, FRAME_EDGE)
+        c[1]:SetPoint(c[2])
+    end
+    local top, bottom, left, right = Piece(2, 1), Piece(2, 3), Piece(1, 2), Piece(3, 2)
+    top:SetPoint("TOPLEFT", tl, "TOPRIGHT")
+    top:SetPoint("BOTTOMRIGHT", tr, "BOTTOMLEFT")
+    bottom:SetPoint("TOPLEFT", bl, "TOPRIGHT")
+    bottom:SetPoint("BOTTOMRIGHT", br, "BOTTOMLEFT")
+    left:SetPoint("TOPLEFT", tl, "BOTTOMLEFT")
+    left:SetPoint("BOTTOMRIGHT", bl, "TOPRIGHT")
+    right:SetPoint("TOPLEFT", tr, "BOTTOMLEFT")
+    right:SetPoint("BOTTOMRIGHT", br, "TOPRIGHT")
+    return f, FRAME_OUT
+end
+
 local function Build(frame)
     body = frame
     local bw, bh = GK.LedgerBodySize()
@@ -709,27 +1061,40 @@ local function Build(frame)
         HEX[#HEX + 1] = c
         byId[c.id] = c
     end
-    -- the map, clipped to its box, in a thin bronze frame
+    -- the map, clipped to its box, in the bronze frame: the background, and over it the honeycomb or a zone's own map
     map = CreateFrame("Frame", nil, body)
     map:SetPoint("TOPLEFT")
     map:SetSize(W, H)
     map:SetClipsChildren(true)
     map.bg = map:CreateTexture(nil, "BACKGROUND", nil, 0)
+    map.hex = CreateFrame("Frame", nil, map)
+    map.hex:SetAllPoints()
+    map.zone = CreateFrame("Frame", nil, map)
+    map.zone:SetAllPoints()
+    map.zone:Hide()
+    map.zone:SetScript("OnHide", function(self)     -- a zone left mid-landing: nothing left running
+        entry = nil
+        self:SetScript("OnUpdate", nil)
+    end)
+    map.hovMark = map.zone:CreateTexture(nil, "OVERLAY", nil, 2)
+    map.hovMark:SetTexture(MEDIA .. "warmap_marks")
+    Cell(map.hovMark, 6)
+    map.hovMark:Hide()
     for _, e in ipairs(GK.WarHex.coast) do
-        COAST[#COAST + 1] = { e = e, wide = map:CreateLine(nil, "BACKGROUND", nil, 2),
-            ink = map:CreateLine(nil, "BACKGROUND", nil, 3) }
+        COAST[#COAST + 1] = { e = e, wide = map.hex:CreateLine(nil, "BACKGROUND", nil, 2),
+            ink = map.hex:CreateLine(nil, "BACKGROUND", nil, 3) }
     end
     for _, c in ipairs(HEX) do NewCell(c) end
-    local border = CreateFrame("Frame", nil, body, "BackdropTemplate")
-    border:SetPoint("TOPLEFT", map, "TOPLEFT", -4, 4)
-    border:SetPoint("BOTTOMRIGHT", map, "BOTTOMRIGHT", 4, -4)
-    border:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14 })
-    border:SetFrameLevel(map:GetFrameLevel() + 5)
-    map.empty = Label(map, GK.INK, TITLE_FONT, 18, W - 120)
+    local border, out = BronzeFrame(body)
+    border:SetPoint("TOPLEFT", map, "TOPLEFT", -out, out)
+    border:SetPoint("BOTTOMRIGHT", map, "BOTTOMRIGHT", out, -out)
+    border:SetFrameLevel(map:GetFrameLevel() + 10)
+    map.border = border
+    map.empty = Label(map.hex, GK.INK, TITLE_FONT, 18, W - 120)
     map.empty:SetPoint("TOP", map, "TOP", 0, -22)
     map.empty:SetJustifyH("CENTER")
     map.empty:SetText("Your War Map is empty")
-    map.emptySmall = Label(map, GK.FADED, TEXT_FONT, 12, W - 120)
+    map.emptySmall = Label(map.hex, GK.FADED, TEXT_FONT, 12, W - 120)
     map.emptySmall:SetPoint("TOP", map.empty, "BOTTOM", 0, -4)
     map.emptySmall:SetJustifyH("CENTER")
     map.emptySmall:SetText("Every kill, assist and death fills in the zone it happened in.")
@@ -768,7 +1133,7 @@ local function Build(frame)
         end
         local was = drag
         drag = nil
-        if was and not was.moved then
+        if was and not was.moved and not InZone() then   -- on a zone's own map a click opens nothing
             local c = ZoneAt(Cursor())
             GK.Sound("IG_MAINMENU_OPTION_CHECKBOX_ON")
             Open(c and c.id or nil)
@@ -784,14 +1149,24 @@ local function Build(frame)
         if not (map:IsVisible() and map:IsMouseOver()) then
             if ticker then ticker:Cancel() end
             ticker = nil
-            if S.hov then
-                S.hov = nil
+            if S.hov or S.mark then
+                S.hov, S.mark = nil, nil
                 Draw()
             end
             GameTooltip:Hide()
             return
         end
         if drag and drag.moved then return end
+        if InZone() then                         -- on a zone's own map: the fight under the mouse
+            local mk = MarkAt(Cursor())
+            local f = mk and mk.f
+            if f ~= S.mark then
+                S.mark = f
+                PlaceMarks()
+                MarkTip(f)
+            end
+            return
+        end
         local c = ZoneAt(Cursor())
         local id = c and c.id
         if id ~= S.hov then
@@ -805,7 +1180,8 @@ local function Build(frame)
         ticker = C_Timer.NewTicker(0.05, Hover)
     end)
     BuildPage()
-    GK.warMapFrames = { map = map, page = page, cells = HEX }     -- what tools/smoke_grudgekeeper.py reads
+    -- what tools/smoke_grudgekeeper.py reads: the frames, the zones, the zone's own map that is up and its marks
+    GK.warMapFrames = { map = map, page = page, cells = HEX, sheet = function() return sheet end, marks = marks }
 end
 
 -- the tab, beside News (before You, which starts the friendly side)
