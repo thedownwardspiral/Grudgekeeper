@@ -1437,6 +1437,7 @@ local function SheetFrame(name, w, h, template)
     f:SetScript("OnDragStart", DragStart)
     f:SetScript("OnDragStop", DragStop)
     sheets[#sheets + 1] = f
+    GK.ScaleWindow(f)                                -- at the Window size picked (Core.lua)
     return f
 end
 
@@ -1920,6 +1921,7 @@ local function BuildLetter()
     f:Hide()
     -- where it stood, if it was moved (a key of its own: the iron frame's place was for a frame twice its size)
     if LIB.RegisterWindow then LIB.RegisterWindow(f, GK.db, "letter") end
+    GK.ScaleWindow(f, "letter")                      -- at the Window size picked, its place measured at it (Core.lua)
     -- Nothing is drawn again under the mouse while it is dragged: what changed meanwhile waits for it to be
     -- let go. The letter was filled again on every change the guild sent, as it moved: "det er noe rart med
     -- texten når jeg drar vinduet rundt, det flickerer" (the owner, 2026-11-18).

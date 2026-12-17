@@ -62,6 +62,8 @@ local SPREES_FROM = { { 3, "3 kills and up" }, { 5, "5 kills and up" }, { 7, "7 
 local TITLES_FROM = { { 0, "Every title" }, { 100, "Slayer and up" }, { 450, "Avenger and up" },
     { 900, "Nemesis and up" } }
 local SKINS = { { "parchment", "Parchment" }, { "classic", "Classic" } }
+local WINDOW_SIZES = {}                              -- 80% to 150%, as Core.lua's GK.WINDOW_SIZES
+for i, pct in ipairs(GK.WINDOW_SIZES) do WINDOW_SIZES[i] = { pct, pct .. "%" } end
 local PLAY_ICON = "common-dropdown-icon-play"
 
 -- ---------------------------------------------------------------------------
@@ -610,7 +612,7 @@ function GK.SettingsChapters()
               set = function(on) GK.SetMinimapShown(on) end },
           } },
         { group = "GENERAL", name = "Appearance", title = "Appearance",
-          intro = "Theme, portraits, sounds and screenshots.",
+          intro = "Theme, window size, portraits, sounds and screenshots.",
           rows = {
             -- the skin dresses the ledger and the notes (GK.SetLook), never these pages; the letters and the
             -- kill order's poster are the Grudgekeeper's paper in both
@@ -618,6 +620,13 @@ function GK.SettingsChapters()
             { kind = "line", label = "Theme", height = 48, parts = {
                 Drop(212, 180, Cell("look", SKINS, function() return GK.db.look or "parchment" end,
                     function(value) GK.SetLook(value) end)) } },
+            -- every window of ours as a whole, its words with it (GK.SetWindowScale; #106): a dropdown, not a
+            -- slider, as this page is in the ledger and would grow under the mouse while it was dragged
+            { kind = "line", label = "Window size", height = 54,
+              help = "Makes Grudgekeeper's windows, letters and their text bigger or smaller.", parts = {
+                Drop(212, 180, Cell("windowScale", WINDOW_SIZES,
+                    function() return math.floor(GK.WindowScale() * 100 + 0.5) end,
+                    function(value) GK.SetWindowScale(value) end)) } },
             -- the faces go with neither skin ("classic portraits no matter what ... en egen settings
             -- uavhengig av classic/parchment settings", the owner, 2026-11-11)
             Check("oldPortraits", "Old race portraits", "Use portraits from the old character screen instead of today's icons."),
