@@ -7,6 +7,7 @@
 - **Leaving the guild.** When a guildmate leaves the guild, their kill orders are taken down, and the gold they added to other orders is removed.
 - **Your earlier orders.** If you leave a guild, your open kill orders are saved. When you post in your next guild, they show under Your earlier orders, with the gold and note filled in.
 - **Guild kill orders.** Players in your group who aren't in your guild no longer get a share of the bounty.
+- **Bounties you owe, with TSM.** At a mailbox, the card now sits beside TSM's mail window instead of in the top corner of the screen. To use Fill in mail, press WoW UI in TSM.
 
 ## 1.17.3
 
