@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Kill orders with gold.** A guild kill order with gold on it now stays up until the target dies. Without gold, it still runs out after 7 days.
+- **15 kill orders.** You can now have 15 open guild kill orders at a time, up from 10.
+- **Leaving the guild.** When a guildmate leaves the guild, their kill orders are taken down, and the gold they added to other orders is removed.
+- **Your earlier orders.** If you leave a guild, your open kill orders are saved. When you post in your next guild, they show under Your earlier orders, with the gold and note filled in.
 - **Guild kill orders.** Players in your group who aren't in your guild no longer get a share of the bounty.
 
 ## 1.17.3

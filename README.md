@@ -14,7 +14,10 @@ leaderboard, and kill orders with a bounty on them.
 - Where a page shows more than one thing - this week or all time, who killed you or the guild, the guild's news
   or only yours - tabs under the title switch between them.
 - `/grudge post` writes a kill order on your target, or asks who when you have none. Posted on someone
-  you saw a moment ago, it tells the guild where: the zone, and their pin on the world map.
+  you saw a moment ago, it tells the guild where: the zone, and their pin on the world map. An order with gold on it
+  stays up until the target dies, and one without runs out after a week. You can have 15 open at a time. When someone
+  leaves the guild, their orders come down; your own are saved, and offered under Your earlier orders when you post in
+  your next guild.
 - Each page of the window that you can add to has its action at the top - **Post a kill order**, **Add
   someone**, **Put someone on Shame** and **Give someone kudos**. It asks who:
   your target, the enemies you met lately, your group and who just left it, or a name you type. For a kill

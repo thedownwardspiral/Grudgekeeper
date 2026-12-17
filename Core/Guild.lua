@@ -82,7 +82,9 @@ local LIB = GK.Lib or LibStub("LibForever-1.0")      -- names by themselves (Cor
 local PREFIX = "Grudgekeeper"
 GK.PREFIX = PREFIX
 local PROTO = 1
-local MAX_OPEN_PER_POSTER = 10
+-- 15 since 1.17.4, ten before (the owner, 2026-12-15: "øk antall orders hver kan legge ut til 15"), as an order with
+-- gold on it no longer runs out. A client from before keeps a poster's first ten it hears (ApplyOrder there).
+local MAX_OPEN_PER_POSTER = 15
 -- Open orders are counted by themselves: at 149 open a guild's closed ones were all dropped, the player's own
 -- unpaid ones with them (a guild of 700 simulated, 2026-11-22). Ours are never let go to make room.
 local MAX_OPEN, MAX_CLOSED, MAX_HUNTED, MAX_SHUT = 1000, 400, 500, 2000
@@ -98,6 +100,8 @@ local MAX_FIGHTS = 20          -- against the guild on watch, kept as they leave
 local MAX_VICTIMS = 50
 local MAX_BACKERS = 20
 local MAX_REWARD = 1000 * 10000          -- 1000 gold, in copper
+-- How long an order with no gold on it runs. One with gold stays up until its target dies (GK.Sweep; the owner,
+-- 2026-12-15: "uten penger, la de fade bort. med penger, stå til de er drept").
 local ORDER_DAYS = 7
 -- Orders that post themselves (the user, 2026-11-04: on by default). When an enemy has killed three
 -- of us in two hours - a rampage - or one of us three times in half an hour - camping a corpse - the
@@ -576,6 +580,14 @@ function GK.Pot(o)
     return total, backers
 end
 
+--- When an order runs out, as a message says it. One with gold on it never does on this version, so it goes out
+--- two weeks on, the most a client from before 1.17.4 keeps off the wire (ApplyOrder), and its poster says it again
+--- at every login and every ask (SayOwn): such a client keeps it while its poster is around.
+function GK.WireExp(o)
+    if o.state == "o" and GK.Pot(o) > 0 then return math.max(o.exp or 0, time() + 14 * GK.DAY) end
+    return o.exp
+end
+
 --- Open orders, biggest bounty first. Each pot is added up once, not at every comparison of the sort.
 function GK.OpenOrders()
     local list, pots = {}, {}
@@ -939,7 +951,7 @@ function GK.KilledAt(o) return o.killedAt or o.doneAt end
 
 local function OrderText(o)
     local rf, sx = LookOf(o.n)
-    return Msg("C", PROTO, o.id, o.n, o.c, o.r, o.l, o.guid, o.reward, o.t, o.exp, o.state, o.doneBy, o.note, o.auto,
+    return Msg("C", PROTO, o.id, o.n, o.c, o.r, o.l, o.guid, o.reward, o.t, GK.WireExp(o), o.state, o.doneBy, o.note, o.auto,
         rf, sx, o.killedAt)
 end
 
@@ -1027,6 +1039,164 @@ function GK.MyOpenOrders()
     return list
 end
 
+-- ---------------------------------------------------------------------------
+-- Leaving the guild: "leaver du guilden, fjernes guild orders, men vi kan lagre en sånn "backup" spilleren kan ha
+-- til han blir med i ny guild. når han skal legge ut kan vi vise "dine tidligere orders"" (the owner, 2026-12-15).
+-- A guildmate's client takes down the open orders of one who left, and their shares in the others' pots: nobody
+-- would pay those now. The one who left keeps theirs, by target, to post again in their next guild (Pick.lua).
+-- ---------------------------------------------------------------------------
+--- Keep one of our open orders to post again, by its target: what it was on and our own gold on it, none of the
+--- backers'. who: the poster, ours or one of this account's other characters (GK.db.alts) - a character of ours
+--- still in that guild takes the order down when the one who left goes, and sweeps it two weeks on. At most fifteen
+--- (MAX_OPEN_PER_POSTER), the one posted first going first. Not one a death posted with no gold: it ran out in three
+--- days.
+function GK.SaveEarlier(who, o)
+    if not (GK.db and type(who) == "string" and type(o) == "table" and type(o.n) == "string") then return end
+    if who ~= LIB.Me() and not (type(GK.db.alts) == "table" and GK.db.alts[who]) then return end
+    if o.auto and (o.reward or 0) == 0 then return end
+    GK.db.earlier = GK.db.earlier or {}
+    local kept = GK.db.earlier[who] or {}
+    GK.db.earlier[who] = kept
+    kept[o.n] = { n = o.n, guid = o.guid, c = o.c, r = o.r, l = o.l, reward = o.reward or 0, note = o.note,
+        at = o.t or time() }
+    local n, oldest, oldestKey = 0, nil, nil
+    for key, e in pairs(kept) do
+        n = n + 1
+        if not oldest or (e.at or 0) < oldest then oldest, oldestKey = e.at or 0, key end
+    end
+    if n > MAX_OPEN_PER_POSTER then kept[oldestKey] = nil end
+end
+
+--- Our earlier orders, the one posted last first: each on a target we have no open order on here.
+function GK.EarlierOrders()
+    local kept = GK.db and GK.db.earlier and GK.db.earlier[LIB.Me()]
+    local list = {}
+    if not kept then return list end
+    local open = {}
+    for _, o in ipairs(GK.MyOpenOrders()) do open[o.n] = true end
+    for key, e in pairs(kept) do
+        if not open[key] then list[#list + 1] = e end
+    end
+    table.sort(list, function(a, b)
+        if (a.at or 0) ~= (b.at or 0) then return (a.at or 0) > (b.at or 0) end
+        return a.n < b.n
+    end)
+    return list
+end
+
+--- Our earlier order on this target, if we kept one (the poster fills in its gold and note).
+function GK.EarlierFor(target)
+    local kept = GK.db and GK.db.earlier and GK.db.earlier[LIB.Me()]
+    return kept and type(target) == "string" and kept[target] or nil
+end
+
+--- A guildmate left the guild, or was removed from it: their open orders come down and their shares come out of the
+--- open orders' pots. On this client only - each guildmate's decides from what it saw itself, and an order taken
+--- down so is never passed on (Answer). The poster's own word that it is open puts it back up (ApplyOrder): they
+--- are in the guild after all, or back in it. How many orders it changed.
+function GK.LeftGuild(who)
+    if type(who) ~= "string" or who == "" or GK.Secret(who) or LIB.IsMyStoredName(who) then return 0 end
+    local now, n = time(), 0
+    for _, o in pairs(GK.Store().orders) do
+        if o.state == "o" then
+            if o.by == who then
+                GK.SaveEarlier(who, o)
+                o.state, o.left, o.doneAt = "x", true, now
+                n = n + 1
+            elseif o.pot and o.pot[who] then
+                o.pot[who] = nil
+                n = n + 1
+            end
+        end
+    end
+    if n > 0 then
+        Touched()
+        GK.Changed()
+    end
+    return n
+end
+
+--- We left our guild (gone: the game said so), or the client names another guild than the one our orders are in:
+--- our open orders there come down on our side too, kept to post again (GK.SaveEarlier). Never from "no guild" on
+--- its own, which the client says for a while after login - only the game's own line, or a guild named.
+function GK.CheckOwnGuild(gone)
+    if GK.testMode or not (GK.char and GK.db and GK.db.guilds) then return end
+    local now = LIB.GuildKey()
+    if now and now:sub(-1) == "-" then now = nil end
+    local was = GK.char.ordersIn
+    if (gone or (now and was ~= now)) and type(was) == "string" then
+        local s = GK.db.guilds[was]
+        local me = LIB.Me()
+        if s and type(s.orders) == "table" and me then
+            for _, o in pairs(s.orders) do
+                if o.by == me and (o.state == "o" or (o.state == "x" and o.left)) then
+                    GK.SaveEarlier(me, o)
+                    if o.state == "o" then o.state, o.left, o.doneAt = "x", true, time() end
+                end
+            end
+            Touched()
+            GK.Changed()
+        end
+        GK.char.ordersIn = nil
+    end
+    if now and not gone then GK.char.ordersIn = now end
+end
+
+--- A whole roster without a guildmate whose open order or share we hold: they left while we were away. Only a whole
+--- one - a name read for every member the client counts, ours among them, so the roster spells names as our orders
+--- do - and never one heard on the guild's channel this session (LIB.KnownGuildie).
+function GK.CheckRoster()
+    if GK.testMode or not IsInGuild() or not (GetNumGuildMembers and GetGuildRosterInfo) then return end
+    local total = GetNumGuildMembers()
+    if type(total) ~= "number" or total <= 0 or total > 5000 then return end
+    local members = {}
+    for i = 1, total do
+        local name = GetGuildRosterInfo(i)
+        local key = type(name) == "string" and not GK.Secret(name) and GK.PlayerKey(name)
+        if not key then return end
+        members[key] = true
+    end
+    local me = LIB.Me()
+    if not (me and members[me]) then return end
+    local gone = {}
+    for _, o in pairs(GK.Store().orders) do
+        if o.state == "o" then
+            if not members[o.by] then gone[o.by] = true end
+            for backer in pairs(o.pot or {}) do
+                if not members[backer] then gone[backer] = true end
+            end
+        end
+    end
+    for who in pairs(gone) do
+        if not LIB.KnownGuildie(who) then GK.LeftGuild(who) end
+    end
+end
+
+--- The game's own lines for someone leaving the guild, and for us leaving it, in the client's language; and the
+--- roster, when the client sends one (GUILD_ROSTER_UPDATE: the server sends it by itself, LibForever).
+function GK.WatchLeaving()
+    local function Pattern(text)
+        if type(text) ~= "string" or text == "" then return nil end
+        local p = text:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"):gsub("%%%%s", "(.+)")
+        return "^" .. p .. "$"
+    end
+    local left, removed = Pattern(ERR_GUILD_LEAVE_S), Pattern(ERR_GUILD_REMOVE_SS)
+    LIB.On("CHAT_MSG_SYSTEM", function(text)
+        if type(text) ~= "string" or GK.Secret(text) then return end
+        if text == ERR_GUILD_LEAVE_RESULT or text == ERR_GUILD_REMOVE_SELF then
+            return GK.CheckOwnGuild(true)
+        end
+        local name = (left and text:match(left)) or (removed and text:match(removed))
+        if not name then return end
+        name = name:match("|h%[?([^|%]]+)%]?|h") or name       -- a name as a link: the name in it
+        GK.LeftGuild(GK.PlayerKey(GK.Clean(name, 64)))
+    end)
+    LIB.On("PLAYER_GUILD_UPDATE", function() C_Timer.After(2, function() GK.CheckOwnGuild() end) end)
+    LIB.On("GUILD_ROSTER_UPDATE", function()
+        if LIB.Debounce then LIB.Debounce("gk-roster", 3, GK.CheckRoster) else GK.CheckRoster() end
+    end)
+end
+
 function GK.PostOrder(t, reward, note, auto)
     local s, me, now = GK.Store(), LIB.Me(), time()
     if not me then return nil, "The game hasn't said who you are yet - try again in a moment." end
@@ -1065,6 +1235,8 @@ function GK.PostOrder(t, reward, note, auto)
         reward = reward, note = note, t = now, exp = now + (auto and AUTO_DAYS or ORDER_DAYS) * GK.DAY,
         state = "o", auto = auto }
     s.orders[o.key] = o
+    -- posted again: no longer one of our earlier orders (GK.EarlierOrders)
+    if GK.db and GK.db.earlier and GK.db.earlier[me] then GK.db.earlier[me][t.key] = nil end
     Touched()
     Trim(s)
     SendOrder(o)
@@ -2218,6 +2390,11 @@ local function ApplyOrder(by, f, base, relayed)
         -- has since edited by hand arrives without it, and is an ordinary order from then on.
         o.auto = (Field(15) == "r" or Field(15) == "c") and Field(15) or nil
     end
+    -- taken down when its poster left the guild (GK.LeftGuild), and now their own word that it is open: they are in
+    -- the guild after all, or back in it. A relay's word is not theirs.
+    if o.left and o.state == "x" and state == "o" and not relayed then
+        o.state, o.left, o.doneAt, o.late = "o", nil, nil, nil
+    end
     local was = o.state
     -- Never backwards: an "open" from a poster who hasn't heard of the kill yet doesn't reopen it.
     if STATES[state] >= STATES[was] then o.state = state end
@@ -2777,7 +2954,8 @@ local function Answer(passOnly)
     -- answering at once rarely say the same one at the same moment
     local orders = {}
     for _, o in pairs(s.orders) do
-        if o.by ~= me and (o.state == "o" or now - (o.doneAt or o.t or 0) < RELAY_CLOSED) then
+        -- never one taken down when its poster left (GK.LeftGuild): each guildmate decides that from what they saw
+        if o.by ~= me and not o.left and (o.state == "o" or now - (o.doneAt or o.t or 0) < RELAY_CLOSED) then
             orders[#orders + 1] = o
         end
     end
@@ -2787,7 +2965,7 @@ local function Answer(passOnly)
         Paced(function()
             if (heard[o.key] or 0) >= since or GK.Store().orders[o.key] ~= o then return nil end
             local rf, sx = LookOf(o.n)
-            return Msg("O", PROTO, o.by, o.id, o.n, o.c, o.r, o.l, o.guid, o.reward, o.t, o.exp, o.state,
+            return Msg("O", PROTO, o.by, o.id, o.n, o.c, o.r, o.l, o.guid, o.reward, o.t, GK.WireExp(o), o.state,
                 o.doneBy, o.note, o.auto, rf, sx, o.killedAt)
         end)
     end
@@ -2899,10 +3077,12 @@ function GK.InvalidateOrders() Touched() end
 -- Housekeeping: orders run out, closed ones go, silent guildies leave the board
 -- ---------------------------------------------------------------------------
 function GK.Sweep()
+    GK.CheckOwnGuild()                                 -- in another guild now: ours there come down first
     local s, now, me = GK.Store(), time(), LIB.Me()
     if GK.char then GK.char.lastOnline = now end       -- for our next login's ask: what we missed (Ask)
     for key, o in pairs(s.orders) do
-        if o.state == "o" and (o.exp or 0) < now then
+        -- only one with no gold on it: with gold it stays up until its target dies (ORDER_DAYS)
+        if o.state == "o" and (o.exp or 0) < now and GK.Pot(o) == 0 then
             o.state, o.doneAt = "e", now
             if o.by == me then
                 SendOrder(o)
@@ -2965,4 +3145,5 @@ function GK.StartGuild()
         if not asked then C_Timer.After(5, Ask) end
     end)
     C_Timer.NewTicker(600, GK.Sweep)
+    GK.WatchLeaving()
 end
