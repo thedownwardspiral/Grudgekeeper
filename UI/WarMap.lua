@@ -974,7 +974,8 @@ end
 -- striped table with headings, all in dark ink at 12 and 13 (the mockup's Siden B, drawn in the game's own fonts).
 local PAD = 9                                    -- inside a box
 local SCORE_H, TILE_H, HEAD_H = 92, 50, 20       -- the score's box, a tile, the table's heading
-local SEG_H = 22                                 -- Mine | Guild | Public
+local SEG_H = 26                                 -- Mine | Guild | Public
+local SEG_GAP = 4                                -- between two of them
 local GROUND_ROWS = 4                            -- Guild's Most ground: four rows, the wheel moves the rest
 local RANK_W, SW_X = 18, 24                      -- a ranked row: its number, then its swatch and the name after it
 local VIEWS = { { "me", "Mine" }, { "guild", "Guild" }, { "public", "Public" } }   -- Public last: shown or not
@@ -1176,45 +1177,49 @@ local function BuildPage()
     page.title:SetWidth(PAGE_W)
     page.title:SetWordWrap(false)
     -- Mine | Guild: where you won, or who in the guild holds what (the mockup's B: "og hvor velger jeg guild?", the
-    -- owner, 2026-12-17). A thin strip, the one picked in gold with a line under it; Public a third while the public
-    -- board is on, each as wide as the strip allows (RenderPage).
+    -- owner, 2026-12-17); Public a third while the public board is on, each as wide as the row allows (RenderPage).
+    -- Each one a button in the boxes' bronze (the owner on the thin strip, 2026-12-17: "disse knappene vil jeg ha like
+    -- som der det står zones won osv. bronse. bare med litt knappe design, highligt osv"): the one picked lit, its
+    -- words gold with a gold line under them; the others darker bronze; a glow under the mouse; the words pressed in.
     page.seg = CreateFrame("Frame", nil, page)
     page.seg:SetSize(PAGE_W, SEG_H)
-    local edges = {}
-    for i = 1, 6 do
-        local t = page.seg:CreateTexture(nil, "BORDER")
-        GK.Paint(t, "rule")
-        edges[i] = t
-    end
-    edges[1]:SetPoint("TOPLEFT")
-    edges[1]:SetPoint("TOPRIGHT")
-    edges[1]:SetHeight(1)
-    edges[2]:SetPoint("BOTTOMLEFT")
-    edges[2]:SetPoint("BOTTOMRIGHT")
-    edges[2]:SetHeight(1)
-    edges[3]:SetPoint("TOPLEFT")
-    edges[3]:SetPoint("BOTTOMLEFT")
-    edges[3]:SetWidth(1)
-    edges[4]:SetPoint("TOPRIGHT")
-    edges[4]:SetPoint("BOTTOMRIGHT")
-    edges[4]:SetWidth(1)
-    edges[5]:SetWidth(1)                         -- between the views, placed as they are shown (RenderPage)
-    edges[6]:SetWidth(1)
-    page.seg.dividers = { edges[5], edges[6] }
     page.seg.buttons = {}
+    local function SegWords(b, c)
+        Tint(b.fs, c, TEXT_FONT, 12)
+        b.fs:SetShadowColor(0, 0, 0, 1)          -- bronze under them on either skin: the shadow stays
+        b.fs:SetShadowOffset(1, -1)
+    end
     for i, v in ipairs(VIEWS) do
         local b = CreateFrame("Button", nil, page.seg)
-        b.bg = b:CreateTexture(nil, "BACKGROUND")
-        b.bg:SetAllPoints()
+        b.pieces = Nine(b)
+        b.lit = b:CreateTexture(nil, "BORDER")   -- the one picked: lit from within
+        b.lit:SetPoint("TOPLEFT", 3, -3)
+        b.lit:SetPoint("BOTTOMRIGHT", -3, 3)
+        b.lit:SetColorTexture(1, 0.78, 0.32, 0.16)
+        b.lit:SetBlendMode("ADD")
         b.line = b:CreateTexture(nil, "ARTWORK")
-        b.line:SetPoint("BOTTOMLEFT", 1, 1)
-        b.line:SetPoint("BOTTOMRIGHT", -1, 1)
+        b.line:SetPoint("BOTTOMLEFT", 8, 4)
+        b.line:SetPoint("BOTTOMRIGHT", -8, 4)
         b.line:SetHeight(2)
-        b.fs = Label(b, GK.FADED, TEXT_FONT, 12)
+        b.line:SetColorTexture(1, 0.82, 0, 1)
+        b.hl = b:CreateTexture(nil, "HIGHLIGHT")
+        b.hl:SetPoint("TOPLEFT", 2, -2)
+        b.hl:SetPoint("BOTTOMRIGHT", -2, 2)
+        b.hl:SetColorTexture(1, 0.86, 0.59, 0.12)
+        b.fs = BoxLabel(b, BOX.faded, TEXT_FONT, 12)
         b.fs:SetPoint("CENTER", 0, 1)
         b.fs:SetJustifyH("CENTER")
         b.fs:SetText(v[2])
         b.war = v[1]
+        b.words = SegWords
+        b:SetScript("OnMouseDown", function(self) self.fs:SetPoint("CENTER", 1, 0) end)
+        b:SetScript("OnMouseUp", function(self) self.fs:SetPoint("CENTER", 0, 1) end)
+        b:SetScript("OnEnter", function(self)
+            if S.war ~= self.war then SegWords(self, BOX.ink) end
+        end)
+        b:SetScript("OnLeave", function(self)
+            if S.war ~= self.war then SegWords(self, BOX.faded) end
+        end)
         b:SetScript("OnClick", function(self)
             if S.war == self.war then return end
             GK.Sound("IG_MAINMENU_OPTION_CHECKBOX_ON")
@@ -1606,24 +1611,18 @@ RenderPage = function()
     page.seg:ClearAllPoints()
     page.seg:SetPoint("TOPLEFT", 0, y)
     local views = PublicShown() and #VIEWS or #VIEWS - 1
-    local bw = PAGE_W / views
+    local bw = (PAGE_W - (views - 1) * SEG_GAP) / views
     for i, b in ipairs(page.seg.buttons) do
         b:SetShown(i <= views)
         b:SetSize(bw, SEG_H)
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", (i - 1) * bw, 0)
+        b:SetPoint("TOPLEFT", (i - 1) * (bw + SEG_GAP), 0)
         local on = b.war == S.war
-        if on then GK.Wash(b.bg, 0.12) end
-        b.bg:SetShown(on)
-        b.line:SetColorTexture(1, 0.82, 0, 1)
+        local shade = on and 1 or 0.68                  -- the others: darker bronze, set back
+        for _, piece in ipairs(b.pieces) do piece:SetVertexColor(shade, shade, shade, 1) end
+        b.lit:SetShown(on)
         b.line:SetShown(on)
-        if on then Tint(b.fs, Text().mine, TEXT_FONT, 12) else GK.Ink(b.fs, GK.FADED, TEXT_FONT, 12) end
-    end
-    for i, d in ipairs(page.seg.dividers) do
-        d:ClearAllPoints()
-        d:SetPoint("TOPLEFT", i * bw, 0)
-        d:SetPoint("BOTTOMLEFT", i * bw, 0)
-        d:SetShown(i < views)
+        b.words(b, on and BOX.mine or (b:IsMouseOver() and BOX.ink or BOX.faded))
     end
     y = y - SEG_H - 6
     page.modeDrop:SetShown(not Ground())
