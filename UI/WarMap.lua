@@ -581,7 +581,7 @@ local function DrawHex()
         c.lsx, c.lsy = lx, ly
         c.label:ClearAllPoints()
         c.label:SetPoint("CENTER", map, "TOPLEFT", lx, -ly)
-        c.label:Show()
+        c.label:SetShown(not c.nameless)          -- the smallest zones go unnamed: their name is in the tooltip
         c.num:SetShown(L.num ~= nil)
         if L.num then
             c.num:SetFont(font, Clamp(nr * 0.5, 11, 24), "THICKOUTLINE")
@@ -1841,7 +1841,7 @@ local function Build(frame)
     for _, z in ipairs(GK.WarHex.zones) do
         local c = { id = z[1], name = z[2], cont = z[3], x = z[4], y = z[5], nr = z[6], box = { z[7], z[8], z[9], z[10] },
             atlas = { z[11], z[12], z[13], z[14] }, cells = z[15], w1 = z[16] or 0, x2 = z[17] or z[4],
-            y2 = z[18] or z[5], w2 = z[19] or 0 }
+            y2 = z[18] or z[5], w2 = z[19] or 0, nameless = z[20] }
         local info = MapInfo(c.id)
         c.shown = info and info.name or c.name           -- in the game's own language
         c.two = TwoLines(c.shown)
