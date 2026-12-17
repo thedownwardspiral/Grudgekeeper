@@ -18,6 +18,12 @@ local WEEK = 7 * 86400
 
 -- The body is Window.lua's GK.LedgerBodySize (968 x 496): the map, a gap, the page
 local MAP_W, GAP = 700, 18
+-- The map fills the window to its frame, with no frame of its own (the owner's pick, 2026-12-17: "fylt med skille"): out
+-- of the body under the frame's left edge, title bar and foot, which Window.lua raises over a body, and on the right to
+-- a line between it and the page. The body sits 20 in, 34 down and 14 over the foot (Window.lua's FX, FY and FB); the
+-- frame's art ends about 6 in, 28 down and 6 over the foot (the owner's screenshot, 2026-12-17), so the map starts under it.
+local OUT_X, OUT_TOP, OUT_FOOT = 16, 10, 11
+local DIV_GAP, DIV_W = 6, 8                      -- the map ends 6 past MAP_W, then the line's strip; the page 4 after it
 local ZOOM_MAX = 3                               -- the closest zoom, against the whole honeycomb
 local ROW_H = 26
 local ZONE_FIT = 0.97                            -- how much of the box a zone's map fills (the mockup's landInZone)
@@ -39,6 +45,14 @@ local SKIN = {
 }
 local GOLD = { 214, 160, 64 }                    -- the rim of a zone you won, on both skins
 local function Skin() return GK.Classic() and SKIN.classic or SKIN.parchment end
+--- The background: the skin's own, or the one picked with the map's gear (GK.db.warMapBg, nil to match the skin). The
+--- sea chart at night on Classic, as the mockup has it.
+local function BgFile()
+    local pick = GK.db and GK.db.warMapBg
+    if pick == "table" then return "warmap_bg_table" end
+    if pick == "chart" then return GK.Classic() and "warmap_bg_chart_dark" or "warmap_bg_chart" end
+    return Skin().bg
+end
 local function RGB(c) return c[1] / 255, c[2] / 255, c[3] / 255 end
 local function Clamp(v, a, b) return v < a and a or (v > b and b or v) end
 --- A rim's tint: its colour a little lighter, as the band's top is in the mockup (the atlas darkens it to the foot).
@@ -260,7 +274,7 @@ local function PlaceBg(k, cx, cy)
     local f, b = hcam.bgf, hcam.b
     local x = (hcam.bgx - 1.5 * f - cx) * k + W / 2
     local y = ((b[2] + b[4]) / 2 - f - cy) * k + H / 2
-    map.bg:SetTexture(MEDIA .. Skin().bg)
+    map.bg:SetTexture(MEDIA .. BgFile())
     map.bg:ClearAllPoints()
     map.bg:SetPoint("TOPLEFT", map, "TOPLEFT", x, -y)
     map.bg:SetSize(3 * f * k, 2 * f * k)
@@ -582,6 +596,7 @@ local function Draw()
     cam = zone and zcam or hcam
     map.hex:SetShown(not zone)
     map.zone:SetShown(zone)
+    if map.buttons then map.buttons.gear:SetShown(not zone) end   -- the background is the honeycomb's
     if zone then
         PlaceBg(hcam.k0, (hcam.b[1] + hcam.b[3]) / 2, (hcam.b[2] + hcam.b[4]) / 2)
         DrawZone()
@@ -714,16 +729,18 @@ local MODES = { { "all", "All fights" }, { "kills", "Kills" }, { "deaths", "Deat
 local RANGES = { { "all", "All time" }, { "week", "This week" } }
 local COUNT_HEAD = { all = "Fights", kills = "Kills", deaths = "Deaths" }
 
---- The page's colours that differ by skin: the outcomes' words, the counts' numbers and a box's fill, as the mockup's
---- B has them (its --wonT, --kc and the rest).
+--- The page's colours that differ by skin: the outcomes' words in the table, as the mockup's B has them (its --wonT and
+--- the rest).
 local TEXT = {
-    parchment = { mine = { 110, 74, 12 }, even = { 90, 64, 38 }, theirs = { 142, 26, 16 },
-        K = { 142, 26, 16 }, D = { 47, 92, 138 }, A = { 154, 84, 18 }, box = { 89, 51, 13, 0.07 } },
-    classic = { mine = { 255, 209, 0 }, even = { 200, 160, 100 }, theirs = { 255, 106, 80 },
-        K = { 255, 90, 69 }, D = { 143, 192, 236 }, A = { 242, 162, 78 }, box = { 0, 0, 0, 0.28 } },
+    parchment = { mine = { 110, 74, 12 }, even = { 90, 64, 38 }, theirs = { 142, 26, 16 } },
+    classic = { mine = { 255, 209, 0 }, even = { 200, 160, 100 }, theirs = { 255, 106, 80 } },
 }
 local function Text() return GK.Classic() and TEXT.classic or TEXT.parchment end
-local function Tint(fs, c, font, size) GK.Ink(fs, { c[1] / 255, c[2] / 255, c[3] / 255 }, font, size) end
+--- In a bronze box, on either skin: light words, the outcomes and the counts bright (the mockup's Boksene C).
+local BOX = { ink = { 242, 227, 192 }, faded = { 200, 180, 138 }, mine = { 255, 209, 0 }, even = { 200, 160, 100 },
+    theirs = { 255, 106, 80 }, K = { 255, 90, 69 }, D = { 143, 192, 236 }, A = { 242, 162, 78 } }
+local function RGB255(c) return { c[1] / 255, c[2] / 255, c[3] / 255 } end
+local function Tint(fs, c, font, size) GK.Ink(fs, RGB255(c), font, size) end
 
 local function Label(parent, colour, font, size, width)
     local fs = parent:CreateFontString(nil, "OVERLAY")
@@ -754,20 +771,55 @@ local function Colour(tex, own)
     tex:SetColorTexture(c[1] / 255, c[2] / 255, c[3] / 255, 1)
 end
 
---- A box on the page: a faint fill in a ruled edge (the mockup's .sv-box). Its fill follows the skin (RenderPage).
+-- The page's boxes and the map's buttons: Media/warmap_ui.tga's bronze panel, cut in nine (16 of its 64 pixels at each
+-- edge, drawn at 6), and its four glyphs. "jeg liker ikke at knappene er gjennomsiktige med tynne grå linjer" (the owner,
+-- 2026-12-17); the bronze is the mockup's Boksene C, picked the same day.
+local UI_TEX = MEDIA .. "warmap_ui"
+local SLICE = 6
+local GLYPH = { plus = 0, minus = 1, home = 2, gear = 3 }
+
+--- f's bronze panel: nine pieces, its corners kept as drawn at any size. Returns the pieces.
+local function Nine(f)
+    local u, v = { 0, 0.125, 0.375, 0.5 }, { 0, 0.25, 0.75, 1 }
+    local pieces = {}
+    local function Piece(col, row)
+        local p = f:CreateTexture(nil, "BACKGROUND")
+        p:SetTexture(UI_TEX)
+        p:SetTexCoord(u[col], u[col + 1], v[row], v[row + 1])
+        pieces[#pieces + 1] = p
+        return p
+    end
+    local tl, tr, bl, br = Piece(1, 1), Piece(3, 1), Piece(1, 3), Piece(3, 3)
+    for _, c in ipairs({ { tl, "TOPLEFT" }, { tr, "TOPRIGHT" }, { bl, "BOTTOMLEFT" }, { br, "BOTTOMRIGHT" } }) do
+        c[1]:SetSize(SLICE, SLICE)
+        c[1]:SetPoint(c[2])
+    end
+    local top, bottom, left, right, mid = Piece(2, 1), Piece(2, 3), Piece(1, 2), Piece(3, 2), Piece(2, 2)
+    top:SetPoint("TOPLEFT", tl, "TOPRIGHT")
+    top:SetPoint("BOTTOMRIGHT", tr, "BOTTOMLEFT")
+    bottom:SetPoint("TOPLEFT", bl, "TOPRIGHT")
+    bottom:SetPoint("BOTTOMRIGHT", br, "BOTTOMLEFT")
+    left:SetPoint("TOPLEFT", tl, "BOTTOMLEFT")
+    left:SetPoint("BOTTOMRIGHT", bl, "TOPRIGHT")
+    right:SetPoint("TOPLEFT", tr, "BOTTOMLEFT")
+    right:SetPoint("BOTTOMRIGHT", br, "TOPRIGHT")
+    mid:SetPoint("TOPLEFT", tl, "BOTTOMRIGHT")
+    mid:SetPoint("BOTTOMRIGHT", br, "TOPLEFT")
+    return pieces
+end
+
+--- A box on the page: the bronze panel, its words light on either skin.
 local function Box(parent)
     local b = CreateFrame("Frame", nil, parent)
-    b.fill = b:CreateTexture(nil, "BACKGROUND")
-    b.fill:SetAllPoints()
-    for i, p in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" },
-        { "TOPRIGHT", "BOTTOMRIGHT" } }) do
-        local e = b:CreateTexture(nil, "BORDER")
-        e:SetPoint(p[1])
-        e:SetPoint(p[2])
-        if i <= 2 then e:SetHeight(1) else e:SetWidth(1) end
-        GK.Paint(e, "rule")
-    end
+    b.pieces = Nine(b)
     return b
+end
+
+--- A word in a box: light, with a shadow on either skin (RenderPage puts the shadow back after a switch of skin).
+local function BoxLabel(parent, colour, font, size, width)
+    local fs = Label(parent, RGB255(colour), font, size, width)
+    page.lit[#page.lit + 1] = fs
+    return fs
 end
 
 --- One of the two filters: the game's own dropdown, as the ledger's other pages have, its words the one picked.
@@ -788,6 +840,7 @@ end
 
 local function BuildPage()
     page = CreateFrame("Frame", nil, body)
+    page.lit = {}
     page:SetPoint("TOPLEFT", body, "TOPLEFT", MAP_W + GAP, 0)
     page:SetSize(PAGE_W, H)
     -- a zone's way back, its name or Azeroth, and what counts and since when
@@ -812,14 +865,14 @@ local function BuildPage()
     -- the whole map: zones won, a bar of won, even and lost, and each counted under it
     local score = Box(page)
     score:SetSize(PAGE_W, SCORE_H)
-    score.big = Label(score, GK.INK, TITLE_FONT, 34)
+    score.big = BoxLabel(score, BOX.ink, TITLE_FONT, 34)
     score.big:SetPoint("TOPLEFT", PAD, -7)
-    score.sub = Label(score, GK.INK, TEXT_FONT, 13)
+    score.sub = BoxLabel(score, BOX.ink, TEXT_FONT, 13)
     score.sub:SetPoint("BOTTOMLEFT", score.big, "BOTTOMRIGHT", 6, 5)
     score.back = score:CreateTexture(nil, "BORDER", nil, 1)
     score.back:SetSize(PAGE_W - 2 * PAD, 12)
     score.back:SetPoint("TOPLEFT", PAD, -50)
-    score.back:SetColorTexture(0, 0, 0, 0.12)
+    score.back:SetColorTexture(0, 0, 0, 0.45)
     score.meter = {}
     for i, own in ipairs({ "mine", "even", "theirs" }) do
         local t = score:CreateTexture(nil, "ARTWORK")
@@ -829,7 +882,7 @@ local function BuildPage()
     end
     score.chips = {}
     for i, own in ipairs({ "mine", "even", "theirs" }) do
-        local c = { own = own, sw = Swatch(score), fs = Label(score, GK.INK, TEXT_FONT, 13) }
+        local c = { own = own, sw = Swatch(score), fs = BoxLabel(score, BOX.ink, TEXT_FONT, 13) }
         if i == 1 then
             c.sw:SetPoint("TOPLEFT", PAD, -73)
             c.fs:SetPoint("LEFT", c.sw, "RIGHT", 5, 0)
@@ -846,11 +899,11 @@ local function BuildPage()
     -- a zone: won, even or lost, by how much, and what it takes
     local state = Box(page)
     state:SetWidth(PAGE_W)
-    state.word = Label(state, GK.INK, TITLE_FONT, 26)
+    state.word = BoxLabel(state, BOX.ink, TITLE_FONT, 26)
     state.word:SetPoint("TOPLEFT", PAD, -7)
-    state.score = Label(state, GK.INK, TEXT_FONT, 13, PAGE_W - 2 * PAD)
+    state.score = BoxLabel(state, BOX.ink, TEXT_FONT, 13, PAGE_W - 2 * PAD)
     state.score:SetPoint("TOPLEFT", PAD, -38)
-    state.need = Label(state, GK.INK, TEXT_FONT, 13, PAGE_W - 2 * PAD)
+    state.need = BoxLabel(state, BOX.ink, TEXT_FONT, 13, PAGE_W - 2 * PAD)
     page.state = state
     -- kills, deaths and assists, a tile each in the colours of the map's marks
     page.tiles = {}
@@ -858,10 +911,10 @@ local function BuildPage()
     for i, word in ipairs({ "Kills", "Deaths", "Assists" }) do
         local b = Box(page)
         b:SetSize(tw, TILE_H)
-        b.n = Label(b, GK.INK, TITLE_FONT, 26)
+        b.n = BoxLabel(b, BOX.ink, TITLE_FONT, 26)
         b.n:SetPoint("TOP", 0, -5)
         b.n:SetJustifyH("CENTER")
-        b.w = Label(b, GK.INK, TEXT_FONT, 12)
+        b.w = BoxLabel(b, BOX.faded, TEXT_FONT, 12)
         b.w:SetPoint("TOP", b.n, "BOTTOM", 0, -2)
         b.w:SetText(word)
         b.kind = ({ "K", "D", "A" })[i]
@@ -967,7 +1020,6 @@ RenderPage = function()
     if not page then return end
     local zone = S.zone and byId[S.zone]
     local overview = zone == nil
-    local P = Text()
     page.back:SetShown(not overview)
     page.title:ClearAllPoints()
     page.title:SetPoint("TOPLEFT", 0, overview and -2 or -18)
@@ -987,7 +1039,6 @@ RenderPage = function()
     page.score:SetShown(overview)
     page.state:SetShown(not overview)
     local box = overview and page.score or page.state
-    box.fill:SetColorTexture(P.box[1] / 255, P.box[2] / 255, P.box[3] / 255, P.box[4])
     box:ClearAllPoints()
     box:SetPoint("TOPLEFT", 0, y)
     local list, older = {}, 0
@@ -1021,7 +1072,7 @@ RenderPage = function()
     else
         local state, t = page.state, HOLD[zone.id]
         state.word:SetText(t and OUTCOME[t.own] or "Not won yet")
-        if t then Tint(state.word, P[t.own], TITLE_FONT, 26) else GK.Ink(state.word, GK.FADED, TITLE_FONT, 26) end
+        Tint(state.word, t and BOX[t.own] or BOX.faded, TITLE_FONT, 26)
         state.score:SetText(t and (KillsAssists(t.k + t.a) .. ", " .. Deaths(t.d)) or "")
         state.score:SetShown(t ~= nil)
         local need = NeedLine(t)
@@ -1043,11 +1094,10 @@ RenderPage = function()
         for _, f in ipairs(list) do if GK.WarOld(f) then older = older + 1 end end
     end
     for i, b in ipairs(page.tiles) do
-        b.fill:SetColorTexture(P.box[1] / 255, P.box[2] / 255, P.box[3] / 255, P.box[4])
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", (i - 1) * ((PAGE_W - 16) / 3 + 8), y)
         b.n:SetText(i == 1 and k or (i == 2 and d or a))
-        Tint(b.n, P[b.kind], TITLE_FONT, 26)
+        Tint(b.n, BOX[b.kind], TITLE_FONT, 26)
     end
     y = y - TILE_H - 10
     -- the table's heading, and its rows from the wheel's offset, above the note
@@ -1078,6 +1128,10 @@ RenderPage = function()
     end
     page.note:ClearAllPoints()
     page.note:SetPoint("TOPLEFT", 0, top - shown * ROW_H - 6)
+    for _, fs in ipairs(page.lit) do     -- a box's words keep their shadow on parchment too (GK.Ink drops it there)
+        fs:SetShadowColor(0, 0, 0, 1)
+        fs:SetShadowOffset(1, -1)
+    end
     if note == 1 then
         page.note:SetText("Made-up fights, to show the map. Type /grudge debug warmap off to see your own.")
     elseif note == 2 then
@@ -1091,61 +1145,102 @@ end
 -- ---------------------------------------------------------------------------
 -- The body, built the first time the tab is up
 -- ---------------------------------------------------------------------------
--- Forever's heavy bronze frame round the map, as the mockup has it (its border-image: 64 of the art's 160 pixels drawn
--- at 32, 11 out over the map's edge). The owner, 2026-12-17: "bruker ikke riktige rammer" - it had a tooltip's thin edge.
-local FRAME_ATLAS = { "heavybronze-frame-basic", "heavybronze-frame-basic-c60" }
-local FRAME_EDGE, FRAME_CUT, FRAME_OUT = 32, 0.4, 11
+-- The line between the map and the page: the one the ledger draws between its two pages (Window.lua), a strip of the
+-- inner frame's own left edge, its line 4 in from its outer side; a ruled line where the game has no such atlas.
+local DIV_ATLAS, DIV_CORNER = "common-insideframe", 32
 
---- The frame, its corners kept as drawn at any size, or the tooltip's edge where the game has no such atlas. Returns
---- the frame and how far out of the map it goes.
-local function BronzeFrame(parent)
-    local info
-    for _, name in ipairs(FRAME_ATLAS) do
-        local ok, i = pcall(C_Texture.GetAtlasInfo, name)
-        if ok and type(i) == "table" and (i.file or i.filename) then
-            info = i
-            break
+local function Divider(parent)
+    local t = parent:CreateTexture(nil, "ARTWORK")
+    local ok, info = pcall(C_Texture.GetAtlasInfo, DIV_ATLAS)
+    local file = ok and type(info) == "table" and (info.file or info.filename)
+    if file and (info.width or 0) > 2 * DIV_CORNER and (info.height or 0) > 2 * DIV_CORNER then
+        local l, r, top, b = info.leftTexCoord, info.rightTexCoord, info.topTexCoord, info.bottomTexCoord
+        local dv = (b - top) * DIV_CORNER / info.height
+        t:SetTexture(file)
+        t:SetTexCoord(l, l + (r - l) * DIV_W / info.width, top + dv, b - dv)
+    else
+        GK.Paint(t, "rule")
+    end
+    return t
+end
+
+-- The map's buttons, at its top right: zoom in and out, the whole map, and the background. The mockup's, which the owner
+-- asked for without knowing yet what each does (2026-12-17), so each says it on the mouse.
+local BUTTON, BUTTON_GAP, BUTTON_GLYPH = 24, 4, 18
+local MAP_BGS = { { "auto", "Match theme" }, { "chart", "Sea chart" }, { "table", "War table" } }
+
+local function MapButton(glyph, tip, onClick)
+    local b = CreateFrame("Button", nil, body)
+    b:SetSize(BUTTON, BUTTON)
+    b.pieces = Nine(b)
+    b.glyph = b:CreateTexture(nil, "ARTWORK")
+    b.glyph:SetTexture(UI_TEX)
+    local i = GLYPH[glyph]
+    b.glyph:SetTexCoord(0.5 + 0.25 * (i % 2), 0.75 + 0.25 * (i % 2), 0.5 * math.floor(i / 2), 0.5 + 0.5 * math.floor(i / 2))
+    b.glyph:SetSize(BUTTON_GLYPH, BUTTON_GLYPH)
+    b.glyph:SetPoint("CENTER")
+    b.hl = b:CreateTexture(nil, "HIGHLIGHT")
+    b.hl:SetPoint("TOPLEFT", 2, -2)
+    b.hl:SetPoint("BOTTOMRIGHT", -2, 2)
+    b.hl:SetColorTexture(1, 0.86, 0.59, 0.12)
+    b.tip = tip
+    b:SetScript("OnMouseDown", function(self) self.glyph:SetPoint("CENTER", 1, -1) end)
+    b:SetScript("OnMouseUp", function(self) self.glyph:SetPoint("CENTER", 0, 0) end)
+    b:SetScript("OnClick", function(self)
+        GK.Sound("IG_MAINMENU_OPTION_CHECKBOX_ON")
+        onClick(self)
+    end)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine(self.tip[1], 1, 1, 1)
+        if self.tip[2] then GameTooltip:AddLine(self.tip[2], nil, nil, nil, true) end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return b
+end
+
+--- The background's menu: the game's own, a radio row each, that shuts when one is picked.
+local function BackgroundMenu(owner)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        root:CreateTitle("Background")
+        for _, m in ipairs(MAP_BGS) do
+            root:CreateRadio(m[2], function() return (GK.db.warMapBg or "auto") == m[1] end, function()
+                GK.db.warMapBg = m[1] ~= "auto" and m[1] or nil
+                Draw()
+            end)
         end
+    end)
+end
+
+local function BuildButtons()
+    local B = {}
+    B.zoomIn = MapButton("plus", { "Zoom in", "The mouse wheel zooms too." }, function() ZoomAt(W / 2, H / 2, 1.5) end)
+    B.zoomOut = MapButton("minus", { "Zoom out" }, function() ZoomAt(W / 2, H / 2, 1 / 1.5) end)
+    B.home = MapButton("home", { "Show all of Azeroth" }, function()
+        if InZone() then
+            Open(nil)
+        else
+            hcam.k = hcam.k0
+            KeepIn()
+            Draw()
+        end
+    end)
+    B.gear = MapButton("gear", { "Background", "Pick the sea chart or the war table under the map." }, BackgroundMenu)
+    local prev
+    for _, b in ipairs({ B.zoomIn, B.zoomOut, B.home, B.gear }) do
+        if prev then b:SetPoint("TOP", prev, "BOTTOM", 0, -BUTTON_GAP)
+        else b:SetPoint("TOPRIGHT", map, "TOPRIGHT", -9, -(OUT_TOP + 4)) end
+        prev = b
     end
-    if not info then
-        local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-        f:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14 })
-        return f, 4
-    end
-    local f = CreateFrame("Frame", nil, parent)
-    local file, l, r, t, b = info.file or info.filename, info.leftTexCoord, info.rightTexCoord, info.topTexCoord,
-        info.bottomTexCoord
-    local u = { l, l + (r - l) * FRAME_CUT, r - (r - l) * FRAME_CUT, r }
-    local v = { t, t + (b - t) * FRAME_CUT, b - (b - t) * FRAME_CUT, b }
-    f.pieces = {}
-    local function Piece(col, row)
-        local p = f:CreateTexture(nil, "ARTWORK")
-        p:SetTexture(file)
-        p:SetTexCoord(u[col], u[col + 1], v[row], v[row + 1])
-        f.pieces[#f.pieces + 1] = p
-        return p
-    end
-    local tl, tr, bl, br = Piece(1, 1), Piece(3, 1), Piece(1, 3), Piece(3, 3)
-    for _, c in ipairs({ { tl, "TOPLEFT" }, { tr, "TOPRIGHT" }, { bl, "BOTTOMLEFT" }, { br, "BOTTOMRIGHT" } }) do
-        c[1]:SetSize(FRAME_EDGE, FRAME_EDGE)
-        c[1]:SetPoint(c[2])
-    end
-    local top, bottom, left, right = Piece(2, 1), Piece(2, 3), Piece(1, 2), Piece(3, 2)
-    top:SetPoint("TOPLEFT", tl, "TOPRIGHT")
-    top:SetPoint("BOTTOMRIGHT", tr, "BOTTOMLEFT")
-    bottom:SetPoint("TOPLEFT", bl, "TOPRIGHT")
-    bottom:SetPoint("BOTTOMRIGHT", br, "BOTTOMLEFT")
-    left:SetPoint("TOPLEFT", tl, "BOTTOMLEFT")
-    left:SetPoint("BOTTOMRIGHT", bl, "TOPRIGHT")
-    right:SetPoint("TOPLEFT", tr, "BOTTOMLEFT")
-    right:SetPoint("BOTTOMRIGHT", br, "TOPRIGHT")
-    return f, FRAME_OUT
+    map.buttons = B
 end
 
 local function Build(frame)
     body = frame
     local bw, bh = GK.LedgerBodySize()
-    W, H, PAGE_W = MAP_W, bh, bw - MAP_W - GAP
+    W, H, PAGE_W = OUT_X + MAP_W + DIV_GAP, OUT_TOP + bh + OUT_FOOT, bw - MAP_W - GAP
     for _, z in ipairs(GK.WarHex.zones) do
         local c = { id = z[1], name = z[2], cont = z[3], x = z[4], y = z[5], nr = z[6], box = { z[7], z[8], z[9], z[10] },
             atlas = { z[11], z[12], z[13], z[14] }, cells = z[15] }
@@ -1154,9 +1249,13 @@ local function Build(frame)
         HEX[#HEX + 1] = c
         byId[c.id] = c
     end
-    -- the map, clipped to its box, in the bronze frame: the background, and over it the honeycomb or a zone's own map
+    -- the map, clipped to its box: the background, and over it the honeycomb or a zone's own map. Its level is the
+    -- window's own +1, its honeycomb and zone +2: over the window's sheet, under the frame's edge, raised to +3 over a
+    -- body (Window.lua's Layout). Set before they are made, so they are made a level above it.
+    local level = body:GetParent():GetFrameLevel()
     map = CreateFrame("Frame", nil, body)
-    map:SetPoint("TOPLEFT")
+    map:SetFrameLevel(level + 1)
+    map:SetPoint("TOPLEFT", body, "TOPLEFT", -OUT_X, OUT_TOP)
     map:SetSize(W, H)
     map:SetClipsChildren(true)
     map.bg = map:CreateTexture(nil, "BACKGROUND", nil, 0)
@@ -1178,11 +1277,15 @@ local function Build(frame)
             ink = map.hex:CreateLine(nil, "BACKGROUND", nil, 3) }
     end
     for _, c in ipairs(HEX) do NewCell(c) end
-    local border, out = BronzeFrame(body)
-    border:SetPoint("TOPLEFT", map, "TOPLEFT", -out, out)
-    border:SetPoint("BOTTOMRIGHT", map, "BOTTOMRIGHT", out, -out)
-    border:SetFrameLevel(map:GetFrameLevel() + 10)
-    map.border = border
+    -- the line to the page, its ends under the frame's edge as the map's are
+    local div = CreateFrame("Frame", nil, body)
+    div:SetFrameLevel(level + 2)
+    div:SetPoint("TOPLEFT", map, "TOPRIGHT")
+    div:SetPoint("BOTTOMLEFT", map, "BOTTOMRIGHT")
+    div:SetWidth(DIV_W)
+    div.line = Divider(div)
+    div.line:SetAllPoints()
+    map.divider = div
     map.empty = Label(map.hex, GK.INK, TITLE_FONT, 18, W - 120)
     map.empty:SetPoint("TOP", map, "TOP", 0, -22)
     map.empty:SetJustifyH("CENTER")
@@ -1272,6 +1375,7 @@ local function Build(frame)
         if ticker then ticker:Cancel() end
         ticker = C_Timer.NewTicker(0.05, Hover)
     end)
+    BuildButtons()
     BuildPage()
     -- what tools/smoke_grudgekeeper.py reads: the frames, the zones, the zone's own map that is up and its marks
     GK.warMapFrames = { map = map, page = page, cells = HEX, sheet = function() return sheet end, marks = marks }

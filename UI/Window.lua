@@ -3506,6 +3506,11 @@ local function Layout()
     -- a body frames itself (the War Map's bronze frame round its map): the inner frame round it too was a frame in a
     -- frame, "dobbel ramme" (the owner, 2026-12-17), and the mockup has none there
     win.inner:SetShown(not settingsOn and not body)
+    -- The frame's edge over the tabs' tops (they are at the frame's own level, Tab), and under the inner frame and the
+    -- pages as before; the template makes it at the frame's own level too. A body may lay its art under the edge (the
+    -- War Map's map, filled to the frame, 2026-12-17): there it goes over the body's own two lowest levels, the
+    -- window's +1 and +2, and stays under the X.
+    if type(win.NineSlice) == "table" then win.NineSlice:SetFrameLevel(win:GetFrameLevel() + (body and 3 or 1)) end
     -- folded, the tabs down the right side stay on the screen with the frame (PlaceTabs)
     win:SetClampRectInsets(0, folded and -(TAB_H_ON - TAB_TUCK) or 0, 0, 0)
     win.list:ClearAllPoints()
@@ -3916,9 +3921,6 @@ local function Build()
     end)
     PanelTemplates_DeselectTab(win.swap)
     win.swap:Hide()
-    -- The frame's edge over the tabs' tops (they are at the frame's own level, Tab), and under the inner
-    -- frame and the pages as before. The template makes it at the frame's own level too.
-    if type(win.NineSlice) == "table" then win.NineSlice:SetFrameLevel(level + 1) end
     -- the template's X: its click is our own, as the template's HideUIPanel does nothing in combat. Over
     -- the edge, now the edge is raised: the X sits on its corner.
     local close = type(win.ClosePanelButton) == "table" and win.ClosePanelButton
