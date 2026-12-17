@@ -289,7 +289,8 @@ end
 -- of its own. Someone who skipped a release gets each letter they missed, oldest first: 1.5.0's came the
 -- same day as 1.4.0's (the owner, 2026-11-12: "må vel ha enda en what's new da"). The next one: its id at
 -- the end of NEWS, and its words in NEWS_WORDS.
-local NEWS = { "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.9.0", "1.12.0", "1.13.0", "1.14.0", "1.15.0", "1.16.0", "1.17.0" }
+local NEWS = { "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.9.0", "1.12.0", "1.13.0", "1.14.0", "1.15.0", "1.16.0", "1.17.0",
+    "1.18.0" }
 local LATEST = NEWS[#NEWS]
 
 -- Each letter in his voice: two short paragraphs with air between and no numbers, and a button to where
@@ -364,6 +365,11 @@ local NEWS_WORDS = {
         "",
         "Open the patch notes to see what's new.",
     }, "seal_red", "Patch notes", function() GK.OpenPatchNotes("1.17.0") end },
+    ["1.18.0"] = { "Patch notes", {
+        "Grudgekeeper has been updated with the War Map: a map of Azeroth that fills in as you fight.",
+        "",
+        "Open the patch notes to see what's new.",
+    }, "seal_red", "Patch notes", function() GK.OpenPatchNotes("1.18.0") end },
 }
 
 --- The news letters not seen yet, oldest first: all of them when none was, those after the one seen last,
@@ -403,7 +409,9 @@ end
 -- { version, date, { { heading, { { lead, text, more } ... } } ... }, button, thanks = { lead, text } }: more is the
 -- line under a point, when it needs one; button, { words, what it does }, stands beside Close ("forholdsvis kort, og med
 -- en 'open settings' knapp som kan sende de til settings", the owner, 2026-11-24); thanks, a version's thank you, in a
--- frame of its own above the rest ("thanks kan stå øverst!", the owner, 2026-12-01).
+-- frame of its own above the rest ("thanks kan stå øverst!", the owner, 2026-12-01); picture, a picture's file in
+-- Media, 2:1, at the very top, and a click on it does what the button does ("kanskje med noe bilde som teaser hva war
+-- map er", the owner, 2026-12-17).
 -- Drawn as B of three (the owner's pick, 2026-12-01: "velg B", after "liker ikke formateringa og wording"): each
 -- point's lead a line of its own in the title's type, the text under it, a faint rule between points.
 local PATCH_NOTES = {
@@ -532,8 +540,26 @@ local PATCH_NOTES = {
             { "Deaths", "A death to an enemy player now counts once, not twice." },
         } },
     }, { "Open settings", function() GK.OpenOptions("Quick setup") end } },
+    -- the War Map's version: "Vi må planlegge en bra "what's new" ! kanskje med noe bilde som teaser hva war map er"
+    -- (the owner, 2026-12-17), the picture, the button and these words as planned, picked "A, A, A" the same day. The
+    -- picture is the War Map in the mockup's Guild view, made-up names, from the map art the addon draws with
+    -- (art/lab/pvpmap/_teaser.html).
+    ["1.18.0"] = { "December 2026", {
+        { "New", {
+            { "War Map", "A map of Azeroth that fills in as you fight. Open the War Map tab beside News." },
+            { "Guild and Public", "See who in your guild, or on your whole faction, holds each zone this month.",
+              "Public needs the public board on." },
+            { "Window size", "Make Grudgekeeper's windows bigger or smaller under Settings > Appearance." },
+        } },
+        { "Changed", {
+            { "Guild kill orders", "An order with gold stays up until the target dies. You can have 15 open, up from 10." },
+            { "Guild bounties", "Only guildmates in your group share a guild bounty." },
+            { "Leaving the guild", "A guildmate's orders come down when they leave. Yours are saved for your next guild." },
+            { "Bounties you owe", "With TSM, the card now sits beside TSM's mail window." },
+        } },
+    }, { "Open War Map", function() GK.OpenWarMap() end }, picture = "notes_warmap" },
 }
-local PATCH_LATEST = "1.17.0"
+local PATCH_LATEST = "1.18.0"
 GK.PATCH_NOTES, GK.PATCH_LATEST = PATCH_NOTES, PATCH_LATEST       -- for tools/smoke_grudgekeeper.py
 
 local NOTES_W, NOTES_H, NOTES_TEXT_W = 460, 520, 392      -- the notes scroll when they run past about 390
@@ -585,11 +611,23 @@ local function BuildNotes()
     f.close = GK.FrameButton(f, "Close", 110, function() f:Hide() end)
     f.close:SetPoint("BOTTOMRIGHT", -16, 14)
     -- a version's way to what it is about (Open settings): the notes close, and there it opens
-    f.go = GK.FrameButton(f, "", 130, function()
+    local function Go()
         local go = f.goFn
         f:Hide()
         if go then go() end
-    end)
+    end
+    f.go = GK.FrameButton(f, "", 130, Go)
+    -- a version's picture, at the top in a thin frame of the ink: a click on it goes where the button goes
+    f.pic = CreateFrame("Button", nil, f.body, "BackdropTemplate")
+    f.pic:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    f.pic.art = f.pic:CreateTexture(nil, "ARTWORK")
+    f.pic.art:SetPoint("TOPLEFT", 1, -1)
+    f.pic.art:SetPoint("BOTTOMRIGHT", -1, 1)
+    f.pic.lit = f.pic:CreateTexture(nil, "HIGHLIGHT")
+    f.pic.lit:SetAllPoints(f.pic.art)
+    f.pic.lit:SetColorTexture(1, 1, 1, 0.08)
+    f.pic:SetScript("OnClick", Go)
+    f.pic:Hide()
     f.go:SetPoint("RIGHT", f.close, "LEFT", -8, 0)
     f.go:Hide()
     notes = f
@@ -654,7 +692,17 @@ local function ShowNotes(head, sub, p)
         fs:SetWidth(NOTES_TEXT_W)
         y = y + (fs:GetStringHeight() or 12) + gap
     end
-    -- the thank you first, in its frame
+    -- a picture first, the width of the words and half as tall
+    f.pic:SetShown(p.picture ~= nil)
+    if p.picture then
+        f.pic.art:SetTexture("Interface\\AddOns\\Grudgekeeper\\Media\\" .. p.picture)
+        f.pic:ClearAllPoints()
+        f.pic:SetPoint("TOPLEFT", 0, -y)
+        f.pic:SetSize(NOTES_TEXT_W, NOTES_TEXT_W / 2)
+        f.pic:SetBackdropBorderColor(GK.INK[1], GK.INK[2], GK.INK[3], 0.6)
+        y = y + NOTES_TEXT_W / 2 + 4
+    end
+    -- the thank you next, in its frame
     local thanks = f.thanks
     thanks:SetShown(p.thanks ~= nil)
     if p.thanks then
@@ -675,7 +723,7 @@ local function ShowNotes(head, sub, p)
     -- like store så vanskelig å se noe formatering"): a part's heading large in the title's type with a line under it,
     -- a point's lead in the text's type in blood, its words in ink.
     for si, section in ipairs(p[2]) do
-        if si > 1 or p.thanks then y = y + 12 end
+        if si > 1 or p.thanks or p.picture then y = y + 12 end
         n = n + 1
         local h = NotesLine(n, GK.BLOOD, GK.TITLE_FONT, 22)
         h:SetText(section[1])
