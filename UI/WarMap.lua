@@ -1,11 +1,12 @@
--- Grudgekeeper - the War Map: a tab of the ledger, beside News. Every zone of Kalimdor and the Eastern Kingdoms is one
--- painted hexagon in a honeycomb shaped like the continents (Core/WarHexData.lua, made from the mockup), and a zone is
--- won, even or lost by your own kills and assists against your deaths there (Core/WarRecord.lua). The log fills it
--- from day one: a fight from before the War Map kept its zone, and a whole zone needs nothing more.
+-- Grudgekeeper - the War Map: a tab of the ledger, beside News. Kalimdor and the Eastern Kingdoms are the game's own map
+-- laid on small hexagons, and every zone is the cells it covers there, one painted piece (Core/WarHexData.lua and the
+-- warmap_* atlases, made from the mockup's layout I, the owner's pick of 2026-12-17). A zone is won, even or lost by
+-- your own kills and assists against your deaths there (Core/WarRecord.lua). The log fills it from day one: a fight
+-- from before the War Map kept its zone, and a whole zone needs nothing more.
 -- On the left the honeycomb: the wheel zooms, a drag moves it, a click opens a zone, a right-click goes back. On the
 -- right the page: what you did on the map, or in the zone you opened.
--- Designed in the mockup (art/lab/pvpmap, round 10, 2026-12-16). Not in this build yet: the Guild tab, a zone's own
--- map with a mark per fight, the honeycomb's entry, and the guild's gravestones.
+-- Designed in the mockup (art/lab/pvpmap, round 10, 2026-12-16 and -17). Not in this build yet: the Guild tab with
+-- its banners, a zone's own map with a mark per fight, and the honeycomb's entry.
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")
 
@@ -20,27 +21,31 @@ local ZOOM_MAX = 3                               -- the closest zoom, against th
 local FILL = { 0.42, 0.56, 0.7, 0.85, 1 }        -- how much of a won zone's painting shows in colour, by GK.WarLevel
 local ROW_H = 26
 
--- The skins' colours (the mockup's): the rims by outcome, the kill and death views, a cell's bare ground, an empty
--- cell's line, the coast and its shallows, a name on bare ground, the veil over a lost zone
+-- The skins' colours (the mockup's): the outcomes, Won gold and Lost red on the map and the page alike (the owner,
+-- 2026-12-17: "lost soner kan være rød tint"), the kill and death views, a zone's bare ground, the edge of a zone
+-- nobody fought in, the coast and its shallows, a name on bare ground, the veil over a lost zone
 local SKIN = {
-    parchment = { rim = { mine = { 176, 30, 18 }, theirs = { 44, 78, 128 }, even = { 128, 88, 36 } },
-        kill = { 168, 28, 16 }, death = { 36, 70, 120 }, ground = { 239, 225, 189 }, line = { 110, 74, 36, 0.5 },
+    parchment = { rim = { mine = { 186, 136, 44 }, theirs = { 168, 32, 20 }, even = { 128, 88, 36 } },
+        kill = { 168, 28, 16 }, death = { 36, 70, 120 }, ground = { 239, 225, 189 }, edge = { 64, 38, 14, 0.5 },
         coast = { 64, 38, 14, 0.85 }, shallows = { 60, 96, 118, 0.16 }, name = { 92, 60, 28, 0.72 }, veil = { 40, 24, 8 },
         bg = "warmap_bg_chart" },
-    classic = { rim = { mine = { 255, 196, 70 }, theirs = { 150, 186, 220 }, even = { 200, 160, 100 } },
-        kill = { 255, 96, 64 }, death = { 143, 192, 236 }, ground = { 58, 44, 31 }, line = { 200, 170, 120, 0.4 },
+    classic = { rim = { mine = { 255, 196, 70 }, theirs = { 232, 86, 62 }, even = { 200, 160, 100 } },
+        kill = { 255, 96, 64 }, death = { 143, 192, 236 }, ground = { 58, 44, 31 }, edge = { 214, 180, 120, 0.5 },
         coast = { 214, 170, 96, 0.75 }, shallows = { 90, 120, 140, 0.12 }, name = { 232, 210, 160, 0.55 },
         veil = { 0, 0, 0 }, bg = "warmap_bg_table" },
 }
+local GOLD = { 214, 160, 64 }                    -- the rim of a zone you won, on both skins
 local function Skin() return GK.Classic() and SKIN.classic or SKIN.parchment end
 local function RGB(c) return c[1] / 255, c[2] / 255, c[3] / 255 end
 local function Clamp(v, a, b) return v < a and a or (v > b and b or v) end
+--- A rim's tint: its colour a little lighter, as the band's top is in the mockup (the atlas darkens it to the foot).
+local function Light(c) return (c[1] + (255 - c[1]) * 0.3) / 255, (c[2] + (250 - c[2]) * 0.3) / 255, (c[3] + (236 - c[3]) * 0.3) / 255 end
 
 local S = { mode = "all", range = "all", zone = nil, hov = nil }
 local body, map, page
 local W, H, PAGE_W = MAP_W, 0, 0
 local cam = { x = 0, y = 0, k = 1, k0 = 1 }
-local HEX, EMPTY, COAST = {}, {}, {}             -- the cells as drawn, and the coast's lines
+local HEX, COAST = {}, {}                        -- the zones as drawn, and the coast's lines
 local byId = {}                                  -- [map id] = its cell
 local HOLD = {}                                  -- GK.WarZones under the page's filters
 
@@ -142,10 +147,11 @@ local function ToScreen(x, y) return (x - cam.x) * cam.k + W / 2, (y - cam.y) * 
 local function Fit()
     local r = GK.WarHex.r
     local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
-    for _, list in ipairs({ HEX, EMPTY }) do
-        for _, c in ipairs(list) do
-            x0, y0 = math.min(x0, c.x - r), math.min(y0, c.y - r * S3 / 2)
-            x1, y1 = math.max(x1, c.x + r), math.max(y1, c.y + r * S3 / 2)
+    for _, c in ipairs(HEX) do
+        for i = 1, #c.cells, 2 do
+            local x, y = c.cells[i], c.cells[i + 1]
+            x0, y0 = math.min(x0, x - r), math.min(y0, y - r * S3 / 2)
+            x1, y1 = math.max(x1, x + r), math.max(y1, y + r * S3 / 2)
         end
     end
     cam.b = { x0, y0, x1, y1 }
@@ -160,42 +166,42 @@ local function KeepIn()
     cam.y = (b[4] - b[2] <= 2 * hh) and (b[2] + b[4]) / 2 or Clamp(cam.y, b[2] + hh, b[4] - hh)
 end
 
-local function Tex(file, layer, sub)
+--- A zone's box of an atlas: every warmap_* atlas has its zones in the same places (the shadow's at half the size).
+local function Coords(t, c)
+    local d, a = GK.WarHex, c.atlas
+    t:SetTexCoord(a[1] / d.w, (a[1] + a[3]) / d.w, a[2] / d.h, (a[2] + a[4]) / d.h)
+end
+
+local function Tex(c, file, layer, sub)
     local t = map:CreateTexture(nil, layer, nil, sub)
     t:SetTexture(MEDIA .. file)
+    Coords(t, c)
     return t
 end
 
---- A zone's painting in Media/warmap_art.tga: its cell of the atlas.
-local function ArtCell(t, n)
-    local d = GK.WarHex
-    local col, row = n % d.cols, math.floor(n / d.cols)
-    t:SetTexCoord(col * d.cell / d.artW, (col + 1) * d.cell / d.artW, row * d.cell / d.artH, (row + 1) * d.cell / d.artH)
-end
-
-local function NewCell(c, zone)
-    c.shadow = Tex("warmap_shadow", "BORDER", 0)
-    c.edge = Tex("warmap_hex", "ARTWORK", -3)        -- the fine line round a cell nobody won
-    c.ground = Tex("warmap_hex", "ARTWORK", -2)
-    if not zone then return end
-    c.glow = Tex("warmap_hex", "BORDER", 1)          -- the gold edge of the zone under the mouse, or the one open
-    c.grey = Tex("warmap_art", "ARTWORK", 1)
-    ArtCell(c.grey, c.art)
+--- A zone's pieces, each one box over all its cells: shadow, ground, painting in grey and in colour, veil, wash, the
+--- rim of who holds it or the edge of a zone nobody fought in, the gold edge under the mouse, its name and its number.
+local function NewCell(c)
+    c.shadow = Tex(c, "warmap_shadow", "BORDER", 0)
+    c.ground = Tex(c, "warmap_fill", "ARTWORK", -2)
+    c.grey = Tex(c, "warmap_art", "ARTWORK", 1)
     c.grey:SetDesaturated(true)
-    c.grey:SetVertexColor(1, 0.93, 0.8)
-    c.col = Tex("warmap_art", "ARTWORK", 2)
-    ArtCell(c.col, c.art)
-    c.veil = Tex("warmap_hex", "ARTWORK", 3)
-    c.wash = Tex("warmap_hex", "ARTWORK", 4)
-    c.rim = Tex("warmap_rim", "OVERLAY", 0)
+    c.col = Tex(c, "warmap_art", "ARTWORK", 2)
+    c.veil = Tex(c, "warmap_fill", "ARTWORK", 3)
+    c.wash = Tex(c, "warmap_fill", "ARTWORK", 4)
+    c.edge = Tex(c, "warmap_rim", "OVERLAY", 0)
+    c.rim = Tex(c, "warmap_rim", "OVERLAY", 1)
+    c.glow = Tex(c, "warmap_rim", "OVERLAY", 2)
     c.label = map:CreateFontString(nil, "OVERLAY")
+    c.label:SetDrawLayer("OVERLAY", 7)               -- over every rim, so a neighbour never cuts a name
     c.label:SetJustifyH("CENTER")
     c.label:SetJustifyV("MIDDLE")
     c.label:SetWordWrap(true)
     c.num = map:CreateFontString(nil, "OVERLAY")
+    c.num:SetDrawLayer("OVERLAY", 7)
 end
 
---- What a zone's cell shows: its painting in colour and in grey, a veil, a wash, the rim's colour, a number.
+--- What a zone shows: its painting in colour and in grey, a veil, a wash, the rim's colour, a number.
 local function Look(t, maxV)
     local P, L = Skin(), { col = 0, grey = 0, veil = 0 }
     if Heat() then
@@ -207,19 +213,19 @@ local function Look(t, maxV)
     end
     if not t then return L end
     if t.own == "mine" then
-        L.grey, L.col, L.rim = 1, GK.db.warGrow == false and 1 or FILL[t.lvl], P.rim.mine
+        L.grey, L.col, L.rim = 1, GK.db.warGrow == false and 1 or FILL[t.lvl], GOLD
     elseif t.own == "even" then
         L.grey, L.rim, L.even = 0.75, P.rim.even, true
-    else
-        L.grey, L.veil, L.rim = 0.35, 0.5, P.rim.theirs
+    else                                         -- lost: the painting in red
+        L.grey, L.veil, L.rim, L.red = 0.9, 0.12, P.rim.theirs, true
     end
     return L
 end
 
-local function Place(tex, x, y, size)
+local function Place(tex, x, y, w, h)
     tex:ClearAllPoints()
-    tex:SetPoint("CENTER", map, "TOPLEFT", x, -y)
-    tex:SetSize(size, size)
+    tex:SetPoint("TOPLEFT", map, "TOPLEFT", x, -y)
+    tex:SetSize(w, h)
 end
 
 --- Lay every cell, the coast and the background where the camera has them, in the look they have now.
@@ -250,71 +256,74 @@ local function Draw()
     end
     local maxV = 1
     for _, t in pairs(HOLD) do maxV = math.max(maxV, HeatOf(t)) end
-    local lr, lg, lb = RGB(P.line)
     local gr, gg, gb = RGB(P.ground)
-    for _, c in ipairs(EMPTY) do
-        local x, y = ToScreen(c.x, c.y)
-        Place(c.shadow, x, y + 1.5, 2 * r)
-        c.shadow:SetAlpha(0.25)
-        Place(c.edge, x, y, 2 * r)
-        c.edge:SetVertexColor(lr, lg, lb, P.line[4])
-        Place(c.ground, x, y, 2 * r - 2)
-        c.ground:SetVertexColor(gr, gg, gb, 0.45)
-    end
+    local er, eg, eb = RGB(P.edge)
     local font = GK.LOOK and GK.LOOK.title or TITLE_FONT
-    local nameSize = Clamp(r * 0.26, 8, 12)
     local vr, vg, vb = RGB(P.veil)
     for _, c in ipairs(HEX) do
         local x, y = ToScreen(c.x, c.y)
+        local bx, by = ToScreen(c.box[1], c.box[2])
+        local bw, bh = c.box[3] * cam.k, c.box[4] * cam.k
         local t = HOLD[c.id]
         local L = Look(t, maxV)
         local onArt = L.col > 0 or L.grey > 0
         local here = c.id == S.hov or c.id == S.zone
-        Place(c.shadow, x, y + (here and 4 or 1.5), 2 * r * (here and 1.04 or 1))
+        Place(c.shadow, bx, by + (here and 4 or 1.5), bw, bh)
         c.shadow:SetAlpha(here and 0.6 or 0.42)
-        Place(c.glow, x, y, 2 * r + 6)
-        c.glow:SetVertexColor(1, 0.88, 0.55, 0.95)
-        c.glow:SetShown(here)
-        Place(c.edge, x, y, 2 * r)
-        c.edge:SetVertexColor(lr, lg, lb, P.line[4])
-        c.edge:SetShown(L.rim == nil)
-        Place(c.ground, x, y, 2 * r - 1.6)
+        Place(c.ground, bx, by, bw, bh)
         c.ground:SetVertexColor(gr, gg, gb, 1)
-        Place(c.grey, x, y, 2 * r - 1.6)
+        Place(c.grey, bx, by, bw, bh)
+        if L.red then c.grey:SetVertexColor(1, 0.6, 0.55) else c.grey:SetVertexColor(1, 0.93, 0.8) end
         c.grey:SetAlpha(L.grey)
         c.grey:SetShown(L.grey > 0)
-        Place(c.col, x, y, 2 * r - 1.6)
+        Place(c.col, bx, by, bw, bh)
         c.col:SetAlpha(L.col)
         c.col:SetShown(L.col > 0)
-        Place(c.veil, x, y, 2 * r - 1.6)
+        Place(c.veil, bx, by, bw, bh)
         c.veil:SetVertexColor(vr, vg, vb, L.veil)
         c.veil:SetShown(L.veil > 0)
-        Place(c.wash, x, y, 2 * r - 1.6)
-        if L.wash then c.wash:SetVertexColor(L.wash[1] / 255, L.wash[2] / 255, L.wash[3] / 255, L.washA) end
-        c.wash:SetShown(L.wash ~= nil)
-        Place(c.rim, x, y, 2 * r)
+        -- the wash: the heat views' colour over the painting, or a lost zone's red, added to its grey
+        Place(c.wash, bx, by, bw, bh)
+        c.wash:SetBlendMode(L.red and "ADD" or "BLEND")
+        if L.red then
+            c.wash:SetVertexColor(0.3, 0.05, 0.04, 1)
+        elseif L.wash then
+            c.wash:SetVertexColor(L.wash[1] / 255, L.wash[2] / 255, L.wash[3] / 255, L.washA)
+        end
+        c.wash:SetShown(L.red or L.wash ~= nil)
+        -- the rim of who holds it, dashed when even; a zone nobody fought in keeps a fine edge, so every zone stays a zone
+        Place(c.rim, bx, by, bw, bh)
         c.rim:SetTexture(MEDIA .. (L.even and "warmap_rimdash" or "warmap_rim"))
-        if L.rim then c.rim:SetVertexColor(RGB(L.rim)) end
+        Coords(c.rim, c)
+        if L.rim then c.rim:SetVertexColor(Light(L.rim)) end
         c.rim:SetShown(L.rim ~= nil)
-        -- the name in the cell's lower half: light on a painting, the page's ink on bare ground
-        c.label:SetFont(font, nameSize, onArt and "OUTLINE" or "")
+        Place(c.edge, bx, by, bw, bh)
+        c.edge:SetVertexColor(er, eg, eb, P.edge[4])
+        c.edge:SetShown(L.rim == nil)
+        Place(c.glow, bx, by, bw, bh)
+        c.glow:SetVertexColor(1, 0.88, 0.55, 0.95)
+        c.glow:SetShown(here)
+        -- the name under the middle of the zone: light on a painting, the page's ink on bare ground, and only where it
+        -- fits in two lines (the mockup's hexName)
+        local nr, rc = c.nr * cam.k, GK.WarHex.r * cam.k
+        c.label:SetFont(font, Clamp(nr * 0.24, 8, 11.5), onArt and "OUTLINE" or "")
         if onArt then
             c.label:SetTextColor(1, 0.96, 0.84)
         else
             c.label:SetTextColor(P.name[1] / 255, P.name[2] / 255, P.name[3] / 255, P.name[4])
         end
-        c.label:SetWidth(r * 1.7)
+        c.label:SetWidth(nr * 1.7)
         c.label:SetText(c.shown)
         c.label:ClearAllPoints()
-        c.label:SetPoint("CENTER", map, "TOPLEFT", x, -(y + r * 0.45))
-        c.label:SetShown(r >= 20)
+        c.label:SetPoint("CENTER", map, "TOPLEFT", x, -(y + rc * 0.5))
+        c.label:SetShown((c.label:GetNumLines() or 1) <= 2 and not c.label:IsTruncated())
         c.num:SetShown(L.num ~= nil)
         if L.num then
-            c.num:SetFont(font, Clamp(r * 0.5, 11, 24), "THICKOUTLINE")
+            c.num:SetFont(font, Clamp(nr * 0.5, 11, 24), "THICKOUTLINE")
             c.num:SetTextColor(1, 0.96, 0.84)
             c.num:SetText(L.num)
             c.num:ClearAllPoints()
-            c.num:SetPoint("CENTER", map, "TOPLEFT", x, -(y - r * 0.1))
+            c.num:SetPoint("CENTER", map, "TOPLEFT", x, -(y - nr * 0.08))
         end
     end
     local none = next(HOLD) == nil
@@ -326,9 +335,11 @@ end
 local function ZoneAt(sx, sy)
     local r = GK.WarHex.r * cam.k
     for _, c in ipairs(HEX) do
-        local x, y = ToScreen(c.x, c.y)
-        local qx, qy = math.abs(sx - x), math.abs(sy - y)
-        if qy <= r * S3 / 2 and qx + qy / S3 <= r then return c end
+        for i = 1, #c.cells, 2 do
+            local x, y = ToScreen(c.cells[i], c.cells[i + 1])
+            local qx, qy = math.abs(sx - x), math.abs(sy - y)
+            if qy <= r * S3 / 2 and qx + qy / S3 <= r then return c end
+        end
     end
     return nil
 end
@@ -691,13 +702,13 @@ local function Build(frame)
     local bw, bh = GK.LedgerBodySize()
     W, H, PAGE_W = MAP_W, bh, bw - MAP_W - GAP
     for _, z in ipairs(GK.WarHex.zones) do
-        local c = { id = z[1], name = z[2], cont = z[3], x = z[4], y = z[5], art = z[6] }
+        local c = { id = z[1], name = z[2], cont = z[3], x = z[4], y = z[5], nr = z[6], box = { z[7], z[8], z[9], z[10] },
+            atlas = { z[11], z[12], z[13], z[14] }, cells = z[15] }
         local info = MapInfo(c.id)
         c.shown = info and info.name or c.name           -- in the game's own language
         HEX[#HEX + 1] = c
         byId[c.id] = c
     end
-    for _, e in ipairs(GK.WarHex.empty) do EMPTY[#EMPTY + 1] = { x = e[1], y = e[2] } end
     -- the map, clipped to its box, in a thin bronze frame
     map = CreateFrame("Frame", nil, body)
     map:SetPoint("TOPLEFT")
@@ -708,8 +719,7 @@ local function Build(frame)
         COAST[#COAST + 1] = { e = e, wide = map:CreateLine(nil, "BACKGROUND", nil, 2),
             ink = map:CreateLine(nil, "BACKGROUND", nil, 3) }
     end
-    for _, c in ipairs(EMPTY) do NewCell(c, false) end
-    for _, c in ipairs(HEX) do NewCell(c, true) end
+    for _, c in ipairs(HEX) do NewCell(c) end
     local border = CreateFrame("Frame", nil, body, "BackdropTemplate")
     border:SetPoint("TOPLEFT", map, "TOPLEFT", -4, 4)
     border:SetPoint("BOTTOMRIGHT", map, "BOTTOMRIGHT", 4, -4)
