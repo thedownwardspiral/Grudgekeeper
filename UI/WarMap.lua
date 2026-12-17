@@ -21,14 +21,16 @@ local S3 = math.sqrt(3)
 -- The body is Window.lua's GK.LedgerBodySize (968 x 496): the map, a gap, the page
 local MAP_W, GAP = 700, 18
 -- The map fills the window to its frame, with no frame of its own (the owner's pick, 2026-12-17: "fylt med skille"), and
--- on the right to a line between it and the page. It stops where the frame's art begins, never under it: the body sits 20
--- in, 34 down and 14 over the foot (Window.lua's FX, FY and FB), and the art ends 7 in (where the template's own
--- background begins), 24 down and 7 over the foot (the owner's screenshot, 2026-12-17). Run 3 under the art, the map lay
--- OVER it in the game: the frame's left edge gone and the top of its foot ("kartet ... ligger fortsatt oppå grudgekeeper
--- ramma", the same day). Window.lua raises the art over a body, but the template makes it with useParentLevel
--- (Blizzard_SettingsPanelTemplates.xml, branch forever), most likely back at the window's level once the window is
--- raised - not measured, and no longer leaned on.
-local OUT_X, OUT_TOP, OUT_FOOT = 13, 10, 7
+-- on the right to a line between it and the page. It can't run under the frame's art, which lies under anything of ours:
+-- Window.lua raises the art over a body, but the template makes it with useParentLevel (Blizzard_SettingsPanelTemplates.xml,
+-- branch forever), so it most likely stays at the window's own level (not measured). So the map stops where the art and
+-- its shadow end, where the parchment begins on the page beside it. The body sits 20 in, 34 down and 14 over the foot
+-- (Window.lua's FX, FY and FB); the art and its shadow end 13 in, 27 down and 7 over the foot. Read off the page side of
+-- the owner's second screenshot (2026-12-17, 1.2 px a unit): the top's shadow ends 32 px under the window's top, the
+-- foot's 10 px over its bottom, the right's 10 px in, and the left mirrors the right. The first fix stopped 7 in and 24
+-- down, and the map still lay over the left edge's inner half and the top's dark line ("kartet ligger jo fortsatt foran
+-- alt?"); the foot was right.
+local OUT_X, OUT_TOP, OUT_FOOT = 7, 7, 7
 -- The line to the page: 12 wide, its middle 10 past MAP_W, the map running under it to there and the page 2 after it.
 -- Its ends meet the title bar's foot and the frame's foot, 6 over the body and 8 under it.
 local DIV_X, DIV_W, DIV_TOP, DIV_FOOT = MAP_W + 10, 12, 6, 8
