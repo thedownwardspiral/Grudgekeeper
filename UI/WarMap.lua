@@ -663,16 +663,17 @@ local function Tip(c)
     GameTooltip:Show()
 end
 
---- A mark's fight: who, their level and what happened, and when.
-local function MarkTip(f)
+--- A fight's tooltip, on its mark or its row: who, their level and what happened, and when.
+local function MarkTip(f, owner)
     if not f then
         GameTooltip:Hide()
         return
     end
-    GameTooltip:SetOwner(map, "ANCHOR_CURSOR")
+    GameTooltip:SetOwner(owner or map, "ANCHOR_CURSOR")
     GameTooltip:SetText(GK.Show(f.n), 1, 1, 1)
     GameTooltip:AddLine((f.l and ("Level " .. f.l .. ", ") or "") .. WHAT[f.k], 1, 0.82, 0)
     if f.t then GameTooltip:AddLine(date("%d %b, %H:%M", f.t), 0.8, 0.8, 0.8) end
+    if GK.WarOld(f) then GameTooltip:AddLine("From before the War Map, so it has no mark.", 0.8, 0.8, 0.8, true) end
     GameTooltip:Show()
 end
 
@@ -699,6 +700,31 @@ end
 -- ---------------------------------------------------------------------------
 -- The page beside the map
 -- ---------------------------------------------------------------------------
+-- The owner's pick B ("Build B", 2026-12-17), after "den er dårlig designet, er vanskelig å lese, har mye tekst steder
+-- tett.. på parchment blir alt sånn tynt flisete font": the ledger's own shapes. The game's dropdowns for the filters,
+-- the score or the zone's state in a box, kills, deaths and assists as three tiles, and the zones or the fights as a
+-- striped table with headings, all in dark ink at 12 and 13 (the mockup's Siden B, drawn in the game's own fonts).
+local PAD = 9                                    -- inside a box
+local SCORE_H, TILE_H, HEAD_H = 92, 50, 20       -- the score's box, a tile, the table's heading
+local COUNT_W, RESULT_W = 34, 44                 -- the table's columns on the right: the count, and Won/Even/Lost
+local DATE_W = 84                                -- a fight's "12 Dec, 19:01"
+local STUD = 20                                  -- a fight's stud: its cell of the marks, 10 across (16 of 64)
+local OLD_ALPHA = 0.4                            -- the stud of a fight from before the War Map, which has no mark
+local MODES = { { "all", "All fights" }, { "kills", "Kills" }, { "deaths", "Deaths" } }
+local RANGES = { { "all", "All time" }, { "week", "This week" } }
+local COUNT_HEAD = { all = "Fights", kills = "Kills", deaths = "Deaths" }
+
+--- The page's colours that differ by skin: the outcomes' words, the counts' numbers and a box's fill, as the mockup's
+--- B has them (its --wonT, --kc and the rest).
+local TEXT = {
+    parchment = { mine = { 110, 74, 12 }, even = { 90, 64, 38 }, theirs = { 142, 26, 16 },
+        K = { 142, 26, 16 }, D = { 47, 92, 138 }, A = { 154, 84, 18 }, box = { 89, 51, 13, 0.07 } },
+    classic = { mine = { 255, 209, 0 }, even = { 200, 160, 100 }, theirs = { 255, 106, 80 },
+        K = { 255, 90, 69 }, D = { 143, 192, 236 }, A = { 242, 162, 78 }, box = { 0, 0, 0, 0.28 } },
+}
+local function Text() return GK.Classic() and TEXT.classic or TEXT.parchment end
+local function Tint(fs, c, font, size) GK.Ink(fs, { c[1] / 255, c[2] / 255, c[3] / 255 }, font, size) end
+
 local function Label(parent, colour, font, size, width)
     local fs = parent:CreateFontString(nil, "OVERLAY")
     GK.Ink(fs, colour, font, size)
@@ -707,25 +733,6 @@ local function Label(parent, colour, font, size, width)
     if width then fs:SetWidth(width) end
     fs:SetWordWrap(width ~= nil)
     return fs
-end
-
---- A word to click, in the page's faded ink, and in blood while it is the one chosen.
-local function Link(parent, onClick)
-    local b = CreateFrame("Button", nil, parent)
-    b.fs = Label(b, GK.FADED, TEXT_FONT, 12)
-    b.fs:SetPoint("LEFT")
-    b:SetScript("OnClick", function(self)
-        GK.Sound("IG_MAINMENU_OPTION_CHECKBOX_ON")
-        onClick(self)
-    end)
-    function b.Set(self, label, on)
-        self.fs:SetText(label)
-        GK.Ink(self.fs, on and GK.BLOOD or GK.FADED, TEXT_FONT, 12)
-        self:SetSize(self.fs:GetStringWidth() + 2, 16)
-    end
-    b:SetScript("OnEnter", function(self) self.fs:SetAlpha(0.7) end)
-    b:SetScript("OnLeave", function(self) self.fs:SetAlpha(1) end)
-    return b
 end
 
 local function Rule(parent)
@@ -738,7 +745,7 @@ end
 
 local function Swatch(parent)
     local t = parent:CreateTexture(nil, "ARTWORK")
-    t:SetSize(9, 9)
+    t:SetSize(10, 10)
     return t
 end
 
@@ -747,101 +754,168 @@ local function Colour(tex, own)
     tex:SetColorTexture(c[1] / 255, c[2] / 255, c[3] / 255, 1)
 end
 
-local function Filters(list, key, y, field)
-    local links = {}
-    for i, m in ipairs(list) do
-        local l = Link(page, function()
-            S[field] = m[1]
-            Again()
-        end)
-        l.key, l.text = m[1], m[2]
-        if i == 1 then l:SetPoint("TOPLEFT", page, "TOPLEFT", 0, y) else l:SetPoint("LEFT", links[i - 1], "RIGHT", 12, 0) end
-        links[i] = l
+--- A box on the page: a faint fill in a ruled edge (the mockup's .sv-box). Its fill follows the skin (RenderPage).
+local function Box(parent)
+    local b = CreateFrame("Frame", nil, parent)
+    b.fill = b:CreateTexture(nil, "BACKGROUND")
+    b.fill:SetAllPoints()
+    for i, p in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" },
+        { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local e = b:CreateTexture(nil, "BORDER")
+        e:SetPoint(p[1])
+        e:SetPoint(p[2])
+        if i <= 2 then e:SetHeight(1) else e:SetWidth(1) end
+        GK.Paint(e, "rule")
     end
-    page[key] = links
+    return b
+end
+
+--- One of the two filters: the game's own dropdown, as the ledger's other pages have, its words the one picked.
+local function Drop(list, field)
+    local d = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    d.list, d.field = list, field
+    d:SetupMenu(function(_, root)
+        for _, m in ipairs(list) do
+            root:CreateRadio(m[2], function() return S[field] == m[1] end, function()
+                S[field] = m[1]
+                page.offset = 0
+                Again()
+            end)
+        end
+    end)
+    return d
 end
 
 local function BuildPage()
     page = CreateFrame("Frame", nil, body)
     page:SetPoint("TOPLEFT", body, "TOPLEFT", MAP_W + GAP, 0)
     page:SetSize(PAGE_W, H)
-    page.title = Label(page, GK.INK, TITLE_FONT, 20)
-    page.title:SetPoint("TOPLEFT", 0, -2)
+    -- a zone's way back, its name or Azeroth, and what counts and since when
+    page.back = CreateFrame("Button", nil, page)
+    page.back:SetPoint("TOPLEFT", 0, 0)
+    page.back.fs = Label(page.back, GK.FADED, TEXT_FONT, 12)
+    page.back.fs:SetPoint("LEFT")
+    page.back.fs:SetText("Back to Azeroth")
+    page.back:SetSize(page.back.fs:GetStringWidth() + 2, 16)
+    page.back:SetScript("OnClick", function()
+        GK.Sound("IG_MAINMENU_OPTION_CHECKBOX_ON")
+        Open(nil)
+    end)
+    page.back:SetScript("OnEnter", function(self) GK.Ink(self.fs, GK.INK, TEXT_FONT, 12) end)
+    page.back:SetScript("OnLeave", function(self) GK.Ink(self.fs, GK.FADED, TEXT_FONT, 12) end)
+    page.title = Label(page, GK.INK, TITLE_FONT, 24)
     page.title:SetWidth(PAGE_W)
     page.title:SetWordWrap(false)
-    page.back = Link(page, function() Open(nil) end)
-    page.back:SetPoint("TOPLEFT", 0, -28)
-    -- what counts, and since when
-    Filters({ { "all", "All fights" }, { "kills", "Kills" }, { "deaths", "Deaths" } }, "modes", -48, "mode")
-    Filters({ { "all", "All time" }, { "week", "This week" } }, "ranges", -66, "range")
-    page.rule1 = Rule(page)
-    page.rule1:SetPoint("TOPLEFT", 0, -88)
-    -- the map: zones won, a bar of won, even and lost, and the counts under it
-    page.big = Label(page, GK.INK, TITLE_FONT, 30)
-    page.big:SetPoint("TOPLEFT", 0, -96)
-    page.bigSub = Label(page, GK.FADED, TEXT_FONT, 12)
-    page.bigSub:SetPoint("BOTTOMLEFT", page.big, "BOTTOMRIGHT", 6, 5)
-    page.meterBack = page:CreateTexture(nil, "BORDER")
-    page.meterBack:SetSize(PAGE_W, 6)
-    page.meterBack:SetPoint("TOPLEFT", 0, -136)
-    page.meterBack:SetColorTexture(0, 0, 0, 0.12)
-    page.meter = {}
+    page.modeDrop = Drop(MODES, "mode")
+    page.rangeDrop = Drop(RANGES, "range")
+    for _, d in ipairs({ page.modeDrop, page.rangeDrop }) do d:SetWidth((PAGE_W - 8) / 2) end
+    -- the whole map: zones won, a bar of won, even and lost, and each counted under it
+    local score = Box(page)
+    score:SetSize(PAGE_W, SCORE_H)
+    score.big = Label(score, GK.INK, TITLE_FONT, 34)
+    score.big:SetPoint("TOPLEFT", PAD, -7)
+    score.sub = Label(score, GK.INK, TEXT_FONT, 13)
+    score.sub:SetPoint("BOTTOMLEFT", score.big, "BOTTOMRIGHT", 6, 5)
+    score.back = score:CreateTexture(nil, "BORDER", nil, 1)
+    score.back:SetSize(PAGE_W - 2 * PAD, 12)
+    score.back:SetPoint("TOPLEFT", PAD, -50)
+    score.back:SetColorTexture(0, 0, 0, 0.12)
+    score.meter = {}
     for i, own in ipairs({ "mine", "even", "theirs" }) do
-        local t = page:CreateTexture(nil, "ARTWORK")
-        t:SetHeight(6)
+        local t = score:CreateTexture(nil, "ARTWORK")
+        t:SetHeight(12)
         t.own = own
-        page.meter[i] = t
+        score.meter[i] = t
     end
-    page.legend = Label(page, GK.FADED, TEXT_FONT, 11, PAGE_W)
-    page.legend:SetPoint("TOPLEFT", 0, -148)
-    -- a zone: who won it, and what it takes
-    page.heldSwatch = Swatch(page)
-    page.heldSwatch:SetPoint("TOPLEFT", 0, -102)
-    page.held = Label(page, GK.INK, TEXT_FONT, 13, PAGE_W - 14)
-    page.held:SetPoint("TOPLEFT", 14, -98)
-    page.need = Label(page, GK.FADED, TEXT_FONT, 11, PAGE_W)
-    page.need:SetPoint("TOPLEFT", page.held, "BOTTOMLEFT", -14, -4)
-    -- kills, deaths and assists, big
-    page.kda = CreateFrame("Frame", nil, page)
-    page.kda:SetSize(PAGE_W, 40)
-    page.kda.cols = {}
-    for i, word in ipairs({ "kills", "deaths", "assists" }) do
-        local col = {}
-        col.n = Label(page.kda, i == 2 and GK.BLOOD or GK.INK, TITLE_FONT, 22)
-        col.n:SetPoint("TOP", page.kda, "TOPLEFT", PAGE_W * (2 * i - 1) / 6, 0)
-        col.n:SetJustifyH("CENTER")
-        col.w = Label(page.kda, GK.FADED, TEXT_FONT, 10)
-        col.w:SetPoint("TOP", col.n, "BOTTOM", 0, -1)
-        col.w:SetText(word)
-        page.kda.cols[i] = col
+    score.chips = {}
+    for i, own in ipairs({ "mine", "even", "theirs" }) do
+        local c = { own = own, sw = Swatch(score), fs = Label(score, GK.INK, TEXT_FONT, 13) }
+        if i == 1 then
+            c.sw:SetPoint("TOPLEFT", PAD, -73)
+            c.fs:SetPoint("LEFT", c.sw, "RIGHT", 5, 0)
+        elseif i == 2 then
+            c.fs:SetPoint("TOP", score, "TOPLEFT", PAGE_W / 2 + 8, -71)
+            c.sw:SetPoint("RIGHT", c.fs, "LEFT", -5, 0)
+        else
+            c.fs:SetPoint("TOPRIGHT", -PAD, -71)
+            c.sw:SetPoint("RIGHT", c.fs, "LEFT", -5, 0)
+        end
+        score.chips[i] = c
     end
-    page.rule2 = Rule(page)
-    page.listHead = Label(page, GK.FADED, TEXT_FONT, 11)
-    -- the list: where you fight, or a zone's fights; the wheel moves it
+    page.score = score
+    -- a zone: won, even or lost, by how much, and what it takes
+    local state = Box(page)
+    state:SetWidth(PAGE_W)
+    state.word = Label(state, GK.INK, TITLE_FONT, 26)
+    state.word:SetPoint("TOPLEFT", PAD, -7)
+    state.score = Label(state, GK.INK, TEXT_FONT, 13, PAGE_W - 2 * PAD)
+    state.score:SetPoint("TOPLEFT", PAD, -38)
+    state.need = Label(state, GK.INK, TEXT_FONT, 13, PAGE_W - 2 * PAD)
+    page.state = state
+    -- kills, deaths and assists, a tile each in the colours of the map's marks
+    page.tiles = {}
+    local tw = (PAGE_W - 16) / 3
+    for i, word in ipairs({ "Kills", "Deaths", "Assists" }) do
+        local b = Box(page)
+        b:SetSize(tw, TILE_H)
+        b.n = Label(b, GK.INK, TITLE_FONT, 26)
+        b.n:SetPoint("TOP", 0, -5)
+        b.n:SetJustifyH("CENTER")
+        b.w = Label(b, GK.INK, TEXT_FONT, 12)
+        b.w:SetPoint("TOP", b.n, "BOTTOM", 0, -2)
+        b.w:SetText(word)
+        b.kind = ({ "K", "D", "A" })[i]
+        page.tiles[i] = b
+    end
+    -- the table: its heading, and the zones or a zone's fights under it; the wheel moves it
+    page.head = CreateFrame("Frame", nil, page)
+    page.head:SetSize(PAGE_W, HEAD_H)
+    page.head.left = Label(page.head, GK.FADED, TEXT_FONT, 12)
+    page.head.left:SetPoint("TOPLEFT", 4, -2)
+    page.head.mid = Label(page.head, GK.FADED, TEXT_FONT, 12)
+    page.head.mid:SetPoint("TOPRIGHT", -(4 + COUNT_W + 8), -2)
+    page.head.mid:SetJustifyH("RIGHT")
+    page.head.right = Label(page.head, GK.FADED, TEXT_FONT, 12)
+    page.head.right:SetPoint("TOPRIGHT", -4, -2)
+    page.head.right:SetJustifyH("RIGHT")
+    page.head.rule = Rule(page.head)
+    page.head.rule:SetPoint("BOTTOMLEFT")
     page.rows = {}
-    for i = 1, 10 do
+    for i = 1, 12 do
         local row = CreateFrame("Button", nil, page)
         row:SetSize(PAGE_W, ROW_H)
-        row.name = Label(row, GK.INK, TEXT_FONT, 12)
-        row.name:SetPoint("TOPLEFT", 0, -1)
-        row.name:SetWidth(PAGE_W - 96)
+        row.stripe = row:CreateTexture(nil, "BACKGROUND")
+        row.stripe:SetAllPoints()
+        GK.Paint(row.stripe, "stripe")
+        row.stripe:SetShown(i % 2 == 0)
+        row.hl = row:CreateTexture(nil, "BORDER")
+        row.hl:SetAllPoints()
+        row.hl:Hide()
+        row.stud = row:CreateTexture(nil, "ARTWORK")
+        row.stud:SetTexture(MEDIA .. "warmap_marks")
+        row.stud:SetSize(STUD, STUD)
+        row.stud:SetPoint("CENTER", row, "LEFT", 9, 0)
+        row.name = Label(row, GK.INK, TEXT_FONT, 13)
         row.name:SetWordWrap(false)
-        row.sub = Label(row, GK.FADED, TEXT_FONT, 10)
-        row.sub:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -1)
-        row.sub:SetWidth(PAGE_W - 96)
-        row.sub:SetWordWrap(false)
-        row.right = Label(row, GK.FADED, TEXT_FONT, 11)
-        row.right:SetPoint("TOPRIGHT", 0, -1)
+        row.result = Label(row, GK.INK, TEXT_FONT, 13)
+        row.result:SetPoint("RIGHT", -(4 + COUNT_W + 8), 0)
+        row.result:SetJustifyH("RIGHT")
+        row.right = Label(row, GK.INK, TEXT_FONT, 13)
+        row.right:SetPoint("RIGHT", -4, 0)
         row.right:SetJustifyH("RIGHT")
-        row.right2 = Label(row, GK.FADED, TEXT_FONT, 10)
-        row.right2:SetPoint("TOPRIGHT", row.right, "BOTTOMRIGHT", 0, -1)
-        row.right2:SetJustifyH("RIGHT")
-        row.swatch = Swatch(row)
-        row.swatch:SetPoint("RIGHT", row.right, "LEFT", -4, 0)
         row:SetScript("OnClick", function(self)
             if not self.zone then return end
             GK.Sound("IG_MAINMENU_OPTION_CHECKBOX_ON")
             Open(self.zone)
+        end)
+        row:SetScript("OnEnter", function(self)
+            GK.Wash(self.hl, 0.1)
+            self.hl:Show()
+            if self.fight then MarkTip(self.fight, self) end
+        end)
+        row:SetScript("OnLeave", function(self)
+            self.hl:Hide()
+            GameTooltip:Hide()
         end)
         page.rows[i] = row
     end
@@ -851,105 +925,144 @@ local function BuildPage()
         page.offset = math.max(0, page.offset - delta)
         RenderPage()
     end)
-    page.note = Label(page, GK.FADED, TEXT_FONT, 11, PAGE_W)
+    page.empty = Label(page, GK.FADED, TEXT_FONT, 13, PAGE_W - 8)
+    page.note = Label(page, GK.FADED, TEXT_FONT, 12, PAGE_W)
 end
 
---- A row of the list: a zone with its count and outcome, or one fight.
+--- A row of the table: a zone with its outcome and count, or one fight with its stud and when it was.
 local function FillRow(row, item, zones)
     row:Show()
-    row.zone = nil
-    row.swatch:Hide()
+    row.zone, row.fight = nil, nil
+    row.name:ClearAllPoints()
     if zones then
         local c, t = item[1], item[2]
         row.zone = c.id
+        row.stud:Hide()
+        row.name:SetPoint("LEFT", 4, 0)
+        row.name:SetWidth(PAGE_W - 8 - COUNT_W - 8 - RESULT_W - 6)
+        GK.Ink(row.name, GK.INK, TEXT_FONT, 13)
         row.name:SetText(c.shown)
-        row.sub:SetText("")
+        row.result:SetText(OUTCOME[t.own])
+        Tint(row.result, Text()[t.own], TEXT_FONT, 13)
+        row.result:Show()
+        GK.Ink(row.right, GK.INK, TEXT_FONT, 13)
         row.right:SetText(Heat() and HeatOf(t) or t.n)
-        row.right2:SetText(OUTCOME[t.own])
-        row.swatch:Show()
-        Colour(row.swatch, t.own)
         return
     end
     local f = item
+    row.fight = f
+    Cell(row.stud, (GK.Classic() and 3 or 0) + (f.k == "D" and 1 or (f.k == "A" and 2 or 0)))
+    row.stud:SetAlpha(GK.WarOld(f) and OLD_ALPHA or 1)
+    row.stud:Show()
+    row.name:SetPoint("LEFT", 20, 0)
+    row.name:SetWidth(PAGE_W - 20 - 4 - DATE_W - 6)
+    GK.Ink(row.name, GK.ClassInk(f.c) or GK.INK, TEXT_FONT, 13)
     row.name:SetText(GK.Show(f.n))
-    row.sub:SetText((f.l and ("Level " .. f.l .. ", ") or "") .. WHAT[f.k])
+    row.result:Hide()
+    GK.Ink(row.right, GK.FADED, TEXT_FONT, 12)
     row.right:SetText(f.t and date("%d %b, %H:%M", f.t) or "")
-    row.right2:SetText(GK.WarOld(f) and "Before the War Map" or "")
 end
 
 RenderPage = function()
     if not page then return end
     local zone = S.zone and byId[S.zone]
+    local overview = zone == nil
+    local P = Text()
+    page.back:SetShown(not overview)
+    page.title:ClearAllPoints()
+    page.title:SetPoint("TOPLEFT", 0, overview and -2 or -18)
     page.title:SetText(zone and zone.shown or "Azeroth")
-    page.back:SetShown(zone ~= nil)
-    page.back:Set("Back to Azeroth", false)
-    for _, l in ipairs(page.modes) do l:Set(l.text, S.mode == l.key) end
-    for _, l in ipairs(page.ranges) do l:Set(l.text, S.range == l.key) end
+    local y = overview and -34 or -50
+    for i, d in ipairs({ page.modeDrop, page.rangeDrop }) do
+        d:ClearAllPoints()
+        d:SetPoint("TOPLEFT", (i - 1) * ((PAGE_W - 8) / 2 + 8), y)
+        for _, m in ipairs(d.list) do if S[d.field] == m[1] then d:OverrideText(m[2]) end end
+    end
+    y = y - 34
     -- the counts, on the whole map or in the zone
     local k, d, a = 0, 0, 0
     for id, t in pairs(HOLD) do
         if not zone or id == zone.id then k, d, a = k + t.k, d + t.d, a + t.a end
     end
-    local overview = zone == nil
-    for _, m in ipairs(page.meter) do m:SetShown(false) end
-    page.meterBack:SetShown(overview)
-    page.big:SetShown(overview)
-    page.bigSub:SetShown(overview)
-    page.legend:SetShown(overview)
-    page.held:SetShown(not overview)
-    page.heldSwatch:SetShown(false)
-    page.need:SetShown(false)
-    local y, list, older = nil, {}, 0
+    page.score:SetShown(overview)
+    page.state:SetShown(not overview)
+    local box = overview and page.score or page.state
+    box.fill:SetColorTexture(P.box[1] / 255, P.box[2] / 255, P.box[3] / 255, P.box[4])
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", 0, y)
+    local list, older = {}, 0
     if overview then
-        local by = { mine = 0, even = 0, theirs = 0 }
+        local score, by = page.score, { mine = 0, even = 0, theirs = 0 }
         for _, t in pairs(HOLD) do by[t.own] = by[t.own] + 1 end
-        page.big:SetText(by.mine)
-        page.bigSub:SetText("of " .. #HEX .. " zones won")
-        local x = 0
-        for _, m in ipairs(page.meter) do
-            local w = PAGE_W * by[m.own] / #HEX
+        score.big:SetText(by.mine)
+        score.sub:SetText("of " .. #HEX .. " zones won")
+        local x, full = 0, PAGE_W - 2 * PAD
+        for _, m in ipairs(score.meter) do
+            local w = full * by[m.own] / #HEX
+            m:SetShown(w >= 1)
             if w >= 1 then
                 m:ClearAllPoints()
-                m:SetPoint("TOPLEFT", page.meterBack, "TOPLEFT", x, 0)
+                m:SetPoint("TOPLEFT", score.back, "TOPLEFT", x, 0)
                 m:SetWidth(w)
                 Colour(m, m.own)
-                m:Show()
             end
             x = x + w
         end
-        page.legend:SetText("Won " .. by.mine .. "     Even " .. by.even .. "     Lost " .. by.theirs)
-        y = -168
+        for _, c in ipairs(score.chips) do
+            Colour(c.sw, c.own)
+            c.fs:SetText(OUTCOME[c.own] .. " " .. by[c.own])
+        end
+        y = y - SCORE_H - 9
         for id, t in pairs(HOLD) do list[#list + 1] = { byId[id], t } end
         table.sort(list, function(p, q)
             local np, nq = Heat() and HeatOf(p[2]) or p[2].n, Heat() and HeatOf(q[2]) or q[2].n
             return np > nq or (np == nq and p[1].shown < q[1].shown)
         end)
-        page.listHead:SetText(#list > 0 and "Where you fight" or "")
     else
-        local t = HOLD[zone.id]
-        page.held:SetText(Holder(t))
-        page.heldSwatch:SetShown(t ~= nil)
-        if t then Colour(page.heldSwatch, t.own) end
+        local state, t = page.state, HOLD[zone.id]
+        state.word:SetText(t and OUTCOME[t.own] or "Not won yet")
+        if t then Tint(state.word, P[t.own], TITLE_FONT, 26) else GK.Ink(state.word, GK.FADED, TITLE_FONT, 26) end
+        state.score:SetText(t and (KillsAssists(t.k + t.a) .. ", " .. Deaths(t.d)) or "")
+        state.score:SetShown(t ~= nil)
         local need = NeedLine(t)
-        page.need:SetText(need or "")
-        page.need:SetShown(need ~= nil)
-        y = need and -146 or -128
+        state.need:SetText(need or "")
+        state.need:SetShown(need ~= nil)
+        state.need:ClearAllPoints()
+        local h = 38
+        if t then
+            h = h + math.max(15, state.score:GetStringHeight())
+            state.need:SetPoint("TOPLEFT", state.score, "BOTTOMLEFT", 0, -6)
+        else
+            state.need:SetPoint("TOPLEFT", PAD, -38)
+        end
+        if need then h = h + (t and 6 or 0) + math.max(15, state.need:GetStringHeight()) end
+        h = h + PAD
+        state:SetHeight(h)
+        y = y - h - 9
         list = t and t.list or {}
         for _, f in ipairs(list) do if GK.WarOld(f) then older = older + 1 end end
-        page.listHead:SetText(#list > 0 and "Fights here" or "No fights here yet.")
     end
-    page.kda:ClearAllPoints()
-    page.kda:SetPoint("TOPLEFT", 0, y)
-    page.kda.cols[1].n:SetText(k)
-    page.kda.cols[2].n:SetText(d)
-    page.kda.cols[3].n:SetText(a)
-    page.rule2:ClearAllPoints()
-    page.rule2:SetPoint("TOPLEFT", 0, y - 46)
-    page.listHead:ClearAllPoints()
-    page.listHead:SetPoint("TOPLEFT", 0, y - 54)
-    -- the list from the wheel's offset, above the note and the foot
-    local top = y - 72
-    local rows = Clamp(math.floor((H + top - 8 - (older > 0 and 30 or 0)) / ROW_H), 0, #page.rows)
+    for i, b in ipairs(page.tiles) do
+        b.fill:SetColorTexture(P.box[1] / 255, P.box[2] / 255, P.box[3] / 255, P.box[4])
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", (i - 1) * ((PAGE_W - 16) / 3 + 8), y)
+        b.n:SetText(i == 1 and k or (i == 2 and d or a))
+        Tint(b.n, P[b.kind], TITLE_FONT, 26)
+    end
+    y = y - TILE_H - 10
+    -- the table's heading, and its rows from the wheel's offset, above the note
+    page.head:ClearAllPoints()
+    page.head:SetPoint("TOPLEFT", 0, y)
+    page.head.left:SetText(overview and "Zone" or "Who")
+    page.head.mid:SetText(overview and "Result" or "")
+    page.head.right:SetText(overview and COUNT_HEAD[S.mode] or "When")
+    page.head:SetShown(#list > 0)
+    local top = y - HEAD_H - 1
+    page.empty:ClearAllPoints()
+    page.empty:SetPoint("TOPLEFT", 4, y - 4)
+    page.empty:SetText(#list == 0 and (overview and "No fights yet." or "No fights here yet.") or "")
+    local note = GK.warFake and 1 or (older > 0 and 2 or 0)
+    local rows = Clamp(math.floor((H + top - (note > 0 and 34 or 4)) / ROW_H), 0, #page.rows)
     page.offset = Clamp(page.offset, 0, math.max(0, #list - rows))
     local shown = 0
     for i, row in ipairs(page.rows) do
@@ -964,10 +1077,10 @@ RenderPage = function()
         end
     end
     page.note:ClearAllPoints()
-    page.note:SetPoint("TOPLEFT", 0, top - shown * ROW_H - 4)
-    if GK.warFake then
+    page.note:SetPoint("TOPLEFT", 0, top - shown * ROW_H - 6)
+    if note == 1 then
         page.note:SetText("Made-up fights, to show the map. Type /grudge debug warmap off to see your own.")
-    elseif older > 0 then
+    elseif note == 2 then
         page.note:SetText((older == 1 and "1 fight from before the War Map has" or older .. " fights from before the War Map have")
             .. " no mark here. The game only kept the zone.")
     else
