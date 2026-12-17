@@ -543,7 +543,8 @@ local PATCH_NOTES = {
     -- the War Map's version: "Vi må planlegge en bra "what's new" ! kanskje med noe bilde som teaser hva war map er"
     -- (the owner, 2026-12-17), the picture, the button and these words as planned, picked "A, A, A" the same day. The
     -- picture is the War Map in the mockup's Guild view, made-up names, from the map art the addon draws with
-    -- (art/lab/pvpmap/_teaser.html).
+    -- (art/lab/pvpmap/_teaser.html). 1.17.1 to 1.17.3 shipped with no notes of their own, so the changes players feel
+    -- most from them are here too ("add a few lines", the owner, 2026-12-17).
     ["1.18.0"] = { "December 2026", {
         { "New", {
             { "War Map", "A map of Azeroth that fills in as you fight. Open the War Map tab beside News." },
@@ -553,9 +554,14 @@ local PATCH_NOTES = {
         } },
         { "Changed", {
             { "Guild kill orders", "An order with gold stays up until the target dies. You can have 15 open, up from 10." },
+            { "Public kill orders", "A public order now shows where its target struck and was last seen, with a pin on the map." },
             { "Guild bounties", "Only guildmates in your group share a guild bounty." },
+            { "Public bounties", "A public bounty left unpaid for 3 days stops you posting orders or adding gold.",
+              "Send the gold by mail or trade, or pick Won't pay on the mailbox card." },
             { "Leaving the guild", "A guildmate's orders come down when they leave. Yours are saved for your next guild." },
             { "Bounties you owe", "With TSM, the card now sits beside TSM's mail window." },
+            { "Wanted posters", "Kill order posters now show the game's own character models, your target in their own gear." },
+            { "Raid markers", "Right-clicking a mob in a dungeon to set a raid marker works again." },
         } },
     }, { "Open War Map", function() GK.OpenWarMap() end }, picture = "notes_warmap" },
 }
