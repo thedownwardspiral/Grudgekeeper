@@ -559,7 +559,6 @@ local PATCH_NOTES = {
             { "Public bounties", "A public bounty left unpaid for 3 days stops you posting orders or adding gold.",
               "Send the gold by mail or trade, or pick Won't pay on the mailbox card." },
             { "Leaving the guild", "A guildmate's orders come down when they leave. Yours are saved for your next guild." },
-            { "Bounties you owe", "With TSM, the card now sits beside TSM's mail window." },
             { "Wanted posters", "Kill order posters now show the game's own character models, your target in their own gear." },
             { "Raid markers", "Right-clicking a mob in a dungeon to set a raid marker works again." },
         } },
