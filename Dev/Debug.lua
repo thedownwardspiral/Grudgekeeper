@@ -1578,9 +1578,29 @@ do
         return rows
     end
 
+    -- Made-up guildmates for the War Map's Guild view: each holds a piece of ground, one dies a lot in Duskwood
+    local FAKE_GUILD = {
+        { "Brannoc", "WARRIOR", { 1436, 1431, 1434 } }, { "Selwyn", "PRIEST", { 1426, 1432 } },
+        { "Tamsin", "HUNTER", { 1417, 1424, 1425 } }, { "Orrik", "SHAMAN", { 1411, 1413, 1412 } },
+        { "Ylva", "ROGUE", { 1440, 1442 } },
+    }
+    local function FakeGuild()
+        local g, now = {}, time()
+        for i, m in ipairs(FAKE_GUILD) do
+            local e = { z = {}, wid = GK.WeekId(), c = m[2], at = now, said = true }
+            for j, id in ipairs(m[3]) do
+                local k = 4 + (i * 3 + j * 5) % 9
+                e.z[id] = { k = k, d = j, wk = math.floor(k / 2), wd = 0, f = now - 86400 * (i + j) }
+            end
+            g[m[1]] = e
+        end
+        g.Selwyn.z[1431] = { k = 0, d = 9, wk = 0, wd = 3 }
+        return g
+    end
+
     function GK.FakeWarMap(arg)
         if arg == "off" then
-            GK.warFake = nil
+            GK.warFake, GK.warFakeGuild = nil, nil
             if GK.WarMapChanged then GK.WarMapChanged() end
             print(GK.TAG .. ": the War Map shows your own fights again.")
             return
@@ -1599,7 +1619,7 @@ do
             print(GK.TAG .. ": no zones found on this continent for made-up fights.")
             return
         end
-        GK.warFake = rows
+        GK.warFake, GK.warFakeGuild = rows, FakeGuild()
         if GK.WarMapChanged then GK.WarMapChanged() end
         print(("%s: %d made-up fights on the War Map, in memory only. /grudge debug warmap fight adds one where you "
             .. "stand; /grudge debug warmap off shows your own again."):format(GK.TAG, #rows))
