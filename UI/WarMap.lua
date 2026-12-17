@@ -23,7 +23,9 @@ local MAP_W, GAP = 700, 18
 -- a line between it and the page. The body sits 20 in, 34 down and 14 over the foot (Window.lua's FX, FY and FB); the
 -- frame's art ends about 6 in, 28 down and 6 over the foot (the owner's screenshot, 2026-12-17), so the map starts under it.
 local OUT_X, OUT_TOP, OUT_FOOT = 16, 10, 11
-local DIV_GAP, DIV_W = 6, 8                      -- the map ends 6 past MAP_W, then the line's strip; the page 4 after it
+-- The line to the page: 12 wide, its middle 10 past MAP_W, the map running under it to there and the page 2 after it.
+-- Its ends meet the title bar's foot and the frame's foot, 6 over the body and 8 under it.
+local DIV_X, DIV_W, DIV_TOP, DIV_FOOT = MAP_W + 10, 12, 6, 8
 local ZOOM_MAX = 3                               -- the closest zoom, against the whole honeycomb
 local ROW_H = 26
 local ZONE_FIT = 0.97                            -- how much of the box a zone's map fills (the mockup's landInZone)
@@ -1145,23 +1147,40 @@ end
 -- ---------------------------------------------------------------------------
 -- The body, built the first time the tab is up
 -- ---------------------------------------------------------------------------
--- The line between the map and the page: the one the ledger draws between its two pages (Window.lua), a strip of the
--- inner frame's own left edge, its line 4 in from its outer side; a ruled line where the game has no such atlas.
-local DIV_ATLAS, DIV_CORNER = "common-insideframe", 32
+-- The line between the map and the page: Forever's own divider, the one between the old talent trees' columns
+-- (legacy-tree-frame-divider-vertical-c60 in build 71346: a bronze bar 12 x 453 with a flared cap at each end, 5 rows
+-- each). The caps kept as drawn, the middle stretched; a ruled line where the game has no such atlas.
+local DIV_ATLAS, DIV_CAP = "legacy-tree-frame-divider-vertical-c60", 5
 
-local function Divider(parent)
-    local t = parent:CreateTexture(nil, "ARTWORK")
+local function Divider(f)
     local ok, info = pcall(C_Texture.GetAtlasInfo, DIV_ATLAS)
     local file = ok and type(info) == "table" and (info.file or info.filename)
-    if file and (info.width or 0) > 2 * DIV_CORNER and (info.height or 0) > 2 * DIV_CORNER then
-        local l, r, top, b = info.leftTexCoord, info.rightTexCoord, info.topTexCoord, info.bottomTexCoord
-        local dv = (b - top) * DIV_CORNER / info.height
-        t:SetTexture(file)
-        t:SetTexCoord(l, l + (r - l) * DIV_W / info.width, top + dv, b - dv)
-    else
+    if not (file and (info.height or 0) > 2 * DIV_CAP) then
+        local t = f:CreateTexture(nil, "ARTWORK")
+        t:SetPoint("TOP")
+        t:SetPoint("BOTTOM")
+        t:SetWidth(1)
         GK.Paint(t, "rule")
+        return { t }
     end
-    return t
+    local l, r, top, b = info.leftTexCoord, info.rightTexCoord, info.topTexCoord, info.bottomTexCoord
+    local cap = (b - top) * DIV_CAP / info.height
+    local pieces = {}
+    for i, v in ipairs({ { top, top + cap }, { top + cap, b - cap }, { b - cap, b } }) do
+        local t = f:CreateTexture(nil, "ARTWORK")
+        t:SetTexture(file)
+        t:SetTexCoord(l, r, v[1], v[2])
+        pieces[i] = t
+    end
+    pieces[1]:SetPoint("TOPLEFT")
+    pieces[1]:SetPoint("TOPRIGHT")
+    pieces[1]:SetHeight(DIV_CAP)
+    pieces[3]:SetPoint("BOTTOMLEFT")
+    pieces[3]:SetPoint("BOTTOMRIGHT")
+    pieces[3]:SetHeight(DIV_CAP)
+    pieces[2]:SetPoint("TOPLEFT", pieces[1], "BOTTOMLEFT")
+    pieces[2]:SetPoint("BOTTOMRIGHT", pieces[3], "TOPRIGHT")
+    return pieces
 end
 
 -- The map's buttons, at its top right: zoom in and out, the whole map, and the background. The mockup's, which the owner
@@ -1240,7 +1259,7 @@ end
 local function Build(frame)
     body = frame
     local bw, bh = GK.LedgerBodySize()
-    W, H, PAGE_W = OUT_X + MAP_W + DIV_GAP, OUT_TOP + bh + OUT_FOOT, bw - MAP_W - GAP
+    W, H, PAGE_W = OUT_X + DIV_X, OUT_TOP + bh + OUT_FOOT, bw - MAP_W - GAP
     for _, z in ipairs(GK.WarHex.zones) do
         local c = { id = z[1], name = z[2], cont = z[3], x = z[4], y = z[5], nr = z[6], box = { z[7], z[8], z[9], z[10] },
             atlas = { z[11], z[12], z[13], z[14] }, cells = z[15] }
@@ -1251,10 +1270,14 @@ local function Build(frame)
     end
     -- the map, clipped to its box: the background, and over it the honeycomb or a zone's own map. Its level is the
     -- window's own +1, its honeycomb and zone +2: over the window's sheet, under the frame's edge, raised to +3 over a
-    -- body (Window.lua's Layout). Set before they are made, so they are made a level above it.
-    local level = body:GetParent():GetFrameLevel()
-    map = CreateFrame("Frame", nil, body)
-    map:SetFrameLevel(level + 1)
+    -- body (Window.lua's Layout). It hangs from the window, not from the body (at +3), shown with it: a frame set
+    -- under its parent's level is lifted over it again when the window is raised, which put the map over the frame's
+    -- edge in the game (the owner's screenshot, 2026-12-17). A frame is made a level over its parent, so the window's +1.
+    local win = body:GetParent()
+    map = CreateFrame("Frame", nil, win)
+    map:SetShown(body:IsShown())
+    body:HookScript("OnShow", function() map:Show() end)
+    body:HookScript("OnHide", function() map:Hide() end)
     map:SetPoint("TOPLEFT", body, "TOPLEFT", -OUT_X, OUT_TOP)
     map:SetSize(W, H)
     map:SetClipsChildren(true)
@@ -1277,14 +1300,12 @@ local function Build(frame)
             ink = map.hex:CreateLine(nil, "BACKGROUND", nil, 3) }
     end
     for _, c in ipairs(HEX) do NewCell(c) end
-    -- the line to the page, its ends under the frame's edge as the map's are
+    -- the line to the page, over the map's edge, its caps on the title bar's foot and the frame's
     local div = CreateFrame("Frame", nil, body)
-    div:SetFrameLevel(level + 2)
-    div:SetPoint("TOPLEFT", map, "TOPRIGHT")
-    div:SetPoint("BOTTOMLEFT", map, "BOTTOMRIGHT")
+    div:SetPoint("TOP", body, "TOPLEFT", DIV_X, DIV_TOP)
+    div:SetPoint("BOTTOM", body, "BOTTOMLEFT", DIV_X, -DIV_FOOT)
     div:SetWidth(DIV_W)
-    div.line = Divider(div)
-    div.line:SetAllPoints()
+    div.pieces = Divider(div)
     map.divider = div
     map.empty = Label(map.hex, GK.INK, TITLE_FONT, 18, W - 120)
     map.empty:SetPoint("TOP", map, "TOP", 0, -22)
