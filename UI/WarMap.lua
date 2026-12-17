@@ -20,11 +20,15 @@ local S3 = math.sqrt(3)
 
 -- The body is Window.lua's GK.LedgerBodySize (968 x 496): the map, a gap, the page
 local MAP_W, GAP = 700, 18
--- The map fills the window to its frame, with no frame of its own (the owner's pick, 2026-12-17: "fylt med skille"): out
--- of the body under the frame's left edge, title bar and foot, which Window.lua raises over a body, and on the right to
--- a line between it and the page. The body sits 20 in, 34 down and 14 over the foot (Window.lua's FX, FY and FB); the
--- frame's art ends about 6 in, 28 down and 6 over the foot (the owner's screenshot, 2026-12-17), so the map starts under it.
-local OUT_X, OUT_TOP, OUT_FOOT = 16, 10, 11
+-- The map fills the window to its frame, with no frame of its own (the owner's pick, 2026-12-17: "fylt med skille"), and
+-- on the right to a line between it and the page. It stops where the frame's art begins, never under it: the body sits 20
+-- in, 34 down and 14 over the foot (Window.lua's FX, FY and FB), and the art ends 7 in (where the template's own
+-- background begins), 24 down and 7 over the foot (the owner's screenshot, 2026-12-17). Run 3 under the art, the map lay
+-- OVER it in the game: the frame's left edge gone and the top of its foot ("kartet ... ligger fortsatt oppå grudgekeeper
+-- ramma", the same day). Window.lua raises the art over a body, but the template makes it with useParentLevel
+-- (Blizzard_SettingsPanelTemplates.xml, branch forever), most likely back at the window's level once the window is
+-- raised - not measured, and no longer leaned on.
+local OUT_X, OUT_TOP, OUT_FOOT = 13, 10, 7
 -- The line to the page: 12 wide, its middle 10 past MAP_W, the map running under it to there and the page 2 after it.
 -- Its ends meet the title bar's foot and the frame's foot, 6 over the body and 8 under it.
 local DIV_X, DIV_W, DIV_TOP, DIV_FOOT = MAP_W + 10, 12, 6, 8
@@ -499,12 +503,22 @@ end
 --- map it stays as it is at the fit. Its art is 3:2, kept in a 2:1 file.
 local function PlaceBg(k, cx, cy)
     local f, b = hcam.bgf, hcam.b
+    local w, h = 3 * f * k, 2 * f * k
     local x = (hcam.bgx - 1.5 * f - cx) * k + W / 2
     local y = ((b[2] + b[4]) / 2 - f - cy) * k + H / 2
+    -- only the part inside the map's box: it is the map's own texture, not a child frame, and its 3:2 ran past the map's
+    -- left over the frame's edge in the game (the owner's screenshot, 2026-12-17), so SetClipsChildren seems not to cut it
+    local x0, y0, x1, y1 = math.max(x, 0), math.max(y, 0), math.min(x + w, W), math.min(y + h, H)
     map.bg:SetTexture(MEDIA .. BgFile())
     map.bg:ClearAllPoints()
-    map.bg:SetPoint("TOPLEFT", map, "TOPLEFT", x, -y)
-    map.bg:SetSize(3 * f * k, 2 * f * k)
+    if x1 <= x0 or y1 <= y0 then
+        map.bg:Hide()
+        return
+    end
+    map.bg:SetPoint("TOPLEFT", map, "TOPLEFT", x0, -y0)
+    map.bg:SetSize(x1 - x0, y1 - y0)
+    map.bg:SetTexCoord((x0 - x) / w, (x1 - x) / w, (y0 - y) / h, (y1 - y) / h)
+    map.bg:Show()
 end
 
 --- Lay every cell and the coast where the camera has them, in the look they have now.
