@@ -38,11 +38,11 @@ local MARK_R, MARK_HOV = 5, 6.2                  -- a mark's radius, and under t
 local SKIN = {
     parchment = { rim = { mine = { 186, 136, 44 }, theirs = { 168, 32, 20 }, even = { 128, 88, 36 } },
         kill = { 168, 28, 16 }, death = { 36, 70, 120 }, ground = { 239, 225, 189 }, edge = { 64, 38, 14, 0.5 },
-        coast = { 64, 38, 14, 0.85 }, shallows = { 60, 96, 118, 0.16 }, name = { 92, 60, 28, 0.72 }, veil = { 40, 24, 8 },
+        coast = { 64, 38, 14, 0.85 }, shallows = { 60, 96, 118, 0.16 }, name = { 58, 36, 12, 0.92 }, veil = { 40, 24, 8 },
         bg = "warmap_bg_chart" },
     classic = { rim = { mine = { 255, 196, 70 }, theirs = { 232, 86, 62 }, even = { 200, 160, 100 } },
         kill = { 255, 96, 64 }, death = { 143, 192, 236 }, ground = { 58, 44, 31 }, edge = { 214, 180, 120, 0.5 },
-        coast = { 214, 170, 96, 0.75 }, shallows = { 90, 120, 140, 0.12 }, name = { 232, 210, 160, 0.55 },
+        coast = { 214, 170, 96, 0.75 }, shallows = { 90, 120, 140, 0.12 }, name = { 240, 224, 184, 0.85 },
         veil = { 0, 0, 0 }, bg = "warmap_bg_table" },
 }
 local GOLD = { 214, 160, 64 }                    -- the rim of a zone you won, on both skins
@@ -127,11 +127,6 @@ local YOU = GK.WAR_YOU
 local function WhoName(who) return who == YOU and "You" or GK.Show(who) end
 --- Their first name, for a banner: "Kari", or "You".
 local function FirstName(who) return who == YOU and "You" or (WhoName(who):match("^(%S+)") or WhoName(who)) end
---- The first letter of a name, whole: a name may begin with Ø, two bytes of UTF-8.
-local function FirstLetter(s)
-    local b = s:byte(1) or 0
-    return s:sub(1, b >= 240 and 4 or b >= 224 and 3 or b >= 192 and 2 or 1)
-end
 
 --- A guildmate's class: what they said with their ground, else their row on the leaderboard.
 local function ClassOf(who)
@@ -282,6 +277,7 @@ local function GuildLook(t)
     local lit = S.focus == nil or t.own == S.focus
     L.grey, L.col = lit and 1 or 0.5, lit and 1 or 0.05
     L.wash, L.washA = WhoColour(t.own), lit and 0.16 or 0.04
+    L.lined = true                                   -- its ground's line instead of its own edge (DrawRegions)
     return L
 end
 
@@ -334,8 +330,8 @@ local function DrawRegions()
     local n = 0
     if Guild() then
         local rc = GK.WarHex.r * cam.k
-        local lw = math.max(2.6, rc * 0.15)
-        local ri, ext = rc - lw / 2 - 0.6, lw * 0.35         -- a hexagon's side is its radius: ri long
+        local lw = Clamp(rc * 0.1, 1.4, 2.6)
+        local ri, ext = rc - lw / 2 - 0.4, lw * 0.3          -- a hexagon's side is its radius: ri long
         for _, c in ipairs(HEX) do
             local t = GHOLD[c.id]
             local o = t and t.own
@@ -361,8 +357,8 @@ local function DrawRegions()
                             ln:SetEndPoint("TOPLEFT", map, x2 + dx, -(y2 + dy))
                             ln:Show()
                         end
-                        l.under:SetThickness(lw + 2.2)
-                        l.under:SetColorTexture(16 / 255, 8 / 255, 2 / 255, 0.85 * a)
+                        l.under:SetThickness(lw + 1.2)
+                        l.under:SetColorTexture(16 / 255, 8 / 255, 2 / 255, 0.6 * a)
                         l.over:SetThickness(lw)
                         l.over:SetColorTexture(col[1] / 255, col[2] / 255, col[3] / 255, a)
                         l.who = o
@@ -379,7 +375,7 @@ local function DrawRegions()
 end
 
 --- Banner n: cloth in the holder's colour with both ends cut in a swallowtail, words in fs, its middle at x, y.
-local function PlaceBanner(n, text, x, y, fs, col, dim, font)
+local function PlaceBanner(n, text, x, y, fs, col, dim)
     local b = banners[n]
     if not b then
         b = {}
@@ -395,12 +391,16 @@ local function PlaceBanner(n, text, x, y, fs, col, dim, font)
         b.text:SetWordWrap(false)
         banners[n] = b
     end
-    b.text:SetFont(font, fs, "")
+    b.text:SetFont(TEXT_FONT, fs, "")
     b.text:SetText(text)
-    b.text:SetTextColor(16 / 255, 8 / 255, 2 / 255, 0.95)
-    local fh = fs * 1.55
+    if (0.299 * col[1] + 0.587 * col[2] + 0.114 * col[3]) / 255 > 0.5 then
+        b.text:SetTextColor(16 / 255, 8 / 255, 2 / 255, 1)
+    else
+        b.text:SetTextColor(1, 0.97, 0.9, 1)
+    end
+    local fh = fs * 1.6
     local cap = fh / 2                                   -- the file's ends are 16 across of its 32 down
-    local fw = math.max(b.text:GetStringWidth() + fs * 1.7, 2 * cap + 2)
+    local fw = math.max(b.text:GetStringWidth() + fs * 1.8, 2 * cap + 2)
     local left, top = x - fw / 2, y - fh / 2
     Place(b.left, left, top, cap, fh)
     Place(b.mid, left + cap, top, fw - 2 * cap, fh)
@@ -417,12 +417,14 @@ local function PlaceBanner(n, text, x, y, fs, col, dim, font)
     b.words = text
 end
 
---- On each piece of a guildmate's ground, their name on the zone nearest its middle and their first letter on the rest.
+--- On each piece of a guildmate's ground, their first name on a banner over the zone nearest its middle, just above that
+--- zone's own name, which moves a little down for it. One banner to a piece, never a letter: "bannerne for hvem som eier
+--- sonen [er] vanskelig å lese og inconsistent mtp om det står Y eller You" (the owner, 2026-12-17).
 local function DrawBanners()
     local n = 0
     if Guild() then
         local rc = GK.WarHex.r * cam.k
-        local font = GK.LOOK and GK.LOOK.title or TITLE_FONT
+        local fs = Clamp(rc * 0.66, 10, 13)
         local seen = {}
         for _, c0 in ipairs(HEX) do
             local t0 = GHOLD[c0.id]
@@ -448,16 +450,15 @@ local function DrawBanners()
                     local d = (c.x - mx) ^ 2 + (c.y - my) ^ 2
                     if d < best or (d == best and c.id < mid.id) then mid, best = c, d end
                 end
-                local col, dim, name = WhoColour(o), S.focus ~= nil and o ~= S.focus, FirstName(o)
-                for _, c in ipairs(part) do
-                    local x, y = ToScreen(c.x, c.y)
-                    n = n + 1
-                    if c == mid then
-                        PlaceBanner(n, name, x, y - rc * 0.55, Clamp(c.nr * cam.k * 0.27, 8.5, 12.5), col, dim, font)
-                    else
-                        PlaceBanner(n, FirstLetter(name), x, y - rc * 0.5, Clamp(rc * 0.3, 7, 11), col, dim, font)
-                    end
+                local x, y = ToScreen(mid.x, mid.y)
+                local ly, lh = y + rc * 0.35, 0
+                if mid.label:IsShown() then
+                    lh = mid.label:GetStringHeight() or 0
+                    mid.label:ClearAllPoints()
+                    mid.label:SetPoint("CENTER", map, "TOPLEFT", x, -ly)
                 end
+                n = n + 1
+                PlaceBanner(n, FirstName(o), x, ly - lh / 2 - 2 - fs * 0.8, fs, WhoColour(o), S.focus ~= nil and o ~= S.focus)
             end
         end
     end
@@ -545,14 +546,14 @@ local function DrawHex()
         c.rim:SetShown(L.rim ~= nil)
         Place(c.edge, bx, by, bw, bh)
         c.edge:SetVertexColor(er, eg, eb, P.edge[4])
-        c.edge:SetShown(L.rim == nil)
+        c.edge:SetShown(L.rim == nil and not L.lined)
         Place(c.glow, bx, by, bw, bh)
         c.glow:SetVertexColor(1, 0.88, 0.55, 0.95)
         c.glow:SetShown(here)
         -- the name under the middle of the zone: light on a painting, the page's ink on bare ground, and only where it
         -- fits in two lines (the mockup's hexName)
         local nr, rc = c.nr * cam.k, GK.WarHex.r * cam.k
-        c.label:SetFont(font, Clamp(nr * 0.24, 8, 11.5), onArt and "OUTLINE" or "")
+        c.label:SetFont(TEXT_FONT, Clamp(nr * 0.25, 9, 12), onArt and "OUTLINE" or "")
         if onArt then
             c.label:SetTextColor(1, 0.96, 0.84)
         else
@@ -561,7 +562,7 @@ local function DrawHex()
         c.label:SetWidth(nr * 1.7)
         c.label:SetText(c.shown)
         c.label:ClearAllPoints()
-        c.label:SetPoint("CENTER", map, "TOPLEFT", x, -(y + rc * 0.5))
+        c.label:SetPoint("CENTER", map, "TOPLEFT", x, -y)        -- its most inland cell (game_media.py's name_cell)
         c.label:SetShown((c.label:GetNumLines() or 1) <= 2 and not c.label:IsTruncated())
         c.num:SetShown(L.num ~= nil)
         if L.num then
