@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.18.0
 
 - **Kill orders with gold.** A guild kill order with gold on it now stays up until the target dies. Without gold, it still runs out after 7 days.
 - **15 kill orders.** You can now have 15 open guild kill orders at a time, up from 10.
@@ -9,7 +9,7 @@
 - **Guild kill orders.** Players in your group who aren't in your guild no longer get a share of the bounty.
 - **Bounties you owe, with TSM.** At a mailbox, the card now sits beside TSM's mail window instead of in the top corner of the screen. To use Fill in mail, press WoW UI in TSM.
 - **Window size.** Make Grudgekeeper's windows and letters bigger or smaller, text included, from 80% to 150% under Settings > Appearance. Suggested on CurseForge.
-- **War Map.** A new tab beside News shows a map of Kalimdor and the Eastern Kingdoms. A zone is yours when your kills and assists there outnumber your deaths, and your fights from before the update count too. Switch to Guild to see who in your guild holds each zone, by the most kills and assists there. With the public board on, Public shows who on your faction holds each zone this week. Click a zone to see your fights on its own map. The buttons on the map zoom in and out and pick a sea chart or war table background. Type /grudge map to open it.
+- **War Map.** A new tab beside News shows a map of Kalimdor and the Eastern Kingdoms. A zone is yours when your kills and assists there outnumber your deaths, and your fights from before the update count too. Switch to Guild to see who in your guild holds each zone, by the most kills and assists there. With the public board on, Public shows who on your faction holds each zone this month. Mine and Guild show all time or this month, and the monthly standings start over on the 1st, so the first month is short. Click a zone to see your fights on its own map. The buttons on the map zoom in and out and pick a sea chart or war table background. Type /grudge map to open it.
 
 ## 1.17.3
 
