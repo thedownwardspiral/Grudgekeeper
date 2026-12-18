@@ -366,7 +366,8 @@ local NEWS_WORDS = {
         "Open the patch notes to see what's new.",
     }, "seal_red", "Patch notes", function() GK.OpenPatchNotes("1.17.0") end },
     ["1.18.0"] = { "Patch notes", {
-        "Grudgekeeper has been updated with the War Map: a map of Azeroth that fills in as you fight.",
+        "Grudgekeeper has been updated with the War Map: a map of Azeroth that fills in as you fight. Some say less is "
+            .. "more, but more is usually more. We'll keep trying new ideas, so let's see how you like this one.",
         "",
         "Open the patch notes to see what's new.",
     }, "seal_red", "Patch notes", function() GK.OpenPatchNotes("1.18.0") end },
