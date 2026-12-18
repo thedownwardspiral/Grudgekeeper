@@ -50,11 +50,11 @@ local SKIN = {
     parchment = { rim = { mine = { 186, 136, 44 }, theirs = { 168, 32, 20 }, even = { 128, 88, 36 } },
         kill = { 168, 28, 16 }, death = { 36, 70, 120 }, ground = { 239, 225, 189 }, edge = { 64, 38, 14, 0.5 },
         coast = { 64, 38, 14, 0.85 }, shallows = { 60, 96, 118, 0.16 }, name = { 58, 36, 12, 0.92 }, veil = { 40, 24, 8 },
-        bg = "warmap_bg_chart" },
+        bg = "warmap_bg_chart", side = { 94, 63, 28 } },
     classic = { rim = { mine = { 255, 196, 70 }, theirs = { 232, 86, 62 }, even = { 200, 160, 100 } },
         kill = { 255, 96, 64 }, death = { 143, 192, 236 }, ground = { 58, 44, 31 }, edge = { 214, 180, 120, 0.5 },
         coast = { 214, 170, 96, 0.75 }, shallows = { 90, 120, 140, 0.12 }, name = { 240, 224, 184, 0.85 },
-        veil = { 0, 0, 0 }, bg = "warmap_bg_table" },
+        veil = { 0, 0, 0 }, bg = "warmap_bg_table", side = { 18, 11, 5 } },
 }
 local GOLD = { 214, 160, 64 }                    -- the rim of a zone you won, on both skins
 local function Skin() return GK.Classic() and SKIN.classic or SKIN.parchment end
@@ -615,7 +615,7 @@ local function Piece(c, n, file, u0, u1, v0, v1, fx, fy, fw, fh, sub)
     p.t:SetDrawLayer("ARTWORK", sub)
     p.t:SetTexture(file, nil, nil, "TRILINEAR")
     p.t:SetTexCoord(u0, u1, v0, v1)
-    p.fx, p.fy, p.fw, p.fh, p.on = fx, fy, fw, fh, true
+    p.fx, p.fy, p.fw, p.fh, p.on, p.sub = fx, fy, fw, fh, true, sub
 end
 
 --- Lays the zone's game art for the pick, "map" or "pictures": true where the game had some for it.
@@ -670,9 +670,269 @@ local function GameArt(c)
         end
         c.gpick = pick
         c.gok = pick ~= nil and BuildGameArt(c, pick)
-        if c.gok then map.artLeft = map.artLeft - #c.g.pieces end
+        if c.gok then map.artLeft, c.laidAt = map.artLeft - #c.g.pieces, GetTime() end
     end
     return c.gok and pick or nil
+end
+
+-- ---------------------------------------------------------------------------
+-- The zones rising (the mockup's E, "søyler er kult men viktig at det ikke lagger", the owner, 2026-12-18). The first
+-- time the War Map opens in a session the whole honeycomb stands empty, and then each zone that shows something rises
+-- out of the table as a column, one after another in the order its fighting began, and settles. A zone whose art is
+-- not in yet waits, bare, so none comes in a piece at a time: its art lies under its own ground meanwhile, drawn where
+-- nobody sees it. The very first time the help's card stands alone, no map behind it, and the zones rise as it closes
+-- ("første gang man åpner war map, ser help og ikke noe kart, lukker help og kartet fylles inn", the same day).
+-- Not measured: whether the game loads a texture nobody can see. IsObjectLoaded is asked, and trusted no longer than CAP.
+-- ---------------------------------------------------------------------------
+local Rise = {
+    MS = 0.82,                                   -- a zone's rise, up and down again (the mockup's E)
+    LEAD = 0.25,                                 -- the empty map alone, before the first zone rises
+    CAP = 1.5,                                   -- the longest a zone waits for its art once it is laid
+    SIDES = 4,                                   -- the column's side: its shape this many times, a step apart
+    BARE = { col = 0, grey = 0, veil = 0 },      -- a zone waiting to rise looks as if nobody fought there
+    queue = {}, plan = {}, moving = {}, next = 0, gap = 0.06,
+}
+function Rise.Out(p) return 1 - (1 - p) ^ 3 end
+function Rise.Ease(p) return p < 0.5 and 2 * p * p or 1 - (2 - 2 * p) ^ 2 / 2 end
+
+--- Whether zone c's art is in: the painting (our own file), or the game's art laid for the pick and loaded, or laid
+--- CAP ago, so no zone waits for good.
+function Rise.Ready(c, now)
+    local pick = ArtPick()
+    if pick == "paint" then pick = nil end
+    if c.gpick ~= pick then return false end      -- still to be laid, a few zones a frame (GameArt)
+    if not c.gok then return true end
+    if now - (c.laidAt or now) >= Rise.CAP then return true end
+    local m = c.g.mask
+    if m.IsObjectLoaded and not m:IsObjectLoaded() then return false end
+    for _, p in ipairs(c.g.pieces) do
+        if p.on and p.t.IsObjectLoaded and not p.t:IsObjectLoaded() then return false end
+    end
+    return true
+end
+
+--- When the fighting in zone c began: your first fight there, or in Guild and Public its holder's.
+function Rise.First(c)
+    if Ground() then
+        local t = GHOLD[c.id]
+        return t and t.own and t.first and t.first[t.own] or math.huge
+    end
+    local t = HOLD[c.id]
+    local f = t and t.list[#t.list]
+    return f and f.t or math.huge
+end
+
+--- Zone c waits to rise if it shows something (onArt) and the map has just opened (fresh), or if its art is not in
+--- yet. A zone that shows nothing waits for nothing.
+function Rise.Mark(c, onArt, now)
+    if not onArt then
+        if c.up == "wait" then c.up = nil end    -- Rise.Tick takes it off the queue
+        return
+    end
+    if c.up == nil and (Rise.fresh or not Rise.Ready(c, now)) then
+        c.up = "wait"
+        local q = Rise.fresh and Rise.plan or Rise.queue
+        q[#q + 1] = c
+    end
+end
+
+--- The zones the map opened with, in the order their fighting began, after the empty map has stood a moment.
+function Rise.Start(now)
+    local plan, first = Rise.plan, {}
+    for _, c in ipairs(plan) do first[c] = Rise.First(c) end
+    table.sort(plan, function(p, q)
+        if first[p] ~= first[q] then return first[p] < first[q] end
+        return p.x < q.x
+    end)
+    for _, c in ipairs(plan) do Rise.queue[#Rise.queue + 1] = c end
+    Rise.gap = Clamp(1.2 / math.max(1, #plan), 0.04, 0.1)
+    Rise.next = now + Rise.LEAD
+    Rise.plan, Rise.fresh = {}, nil
+end
+
+--- A frame at a time while a zone waits or rises (Rise.Tick, below), and never otherwise.
+function Rise.Run()
+    if (Rise.queue[1] or Rise.moving[1]) and not map.hex:GetScript("OnUpdate") then
+        map.hex:SetScript("OnUpdate", Rise.Tick)
+    end
+end
+
+--- Nothing waits or rises any more: the honeycomb went (a zone's own map, the window shut).
+function Rise.Stop()
+    for _, list in ipairs({ Rise.queue, Rise.plan, Rise.moving }) do
+        for _, c in ipairs(list) do c.up = nil end
+    end
+    Rise.queue, Rise.plan, Rise.moving = {}, {}, {}
+    map.hex:SetScript("OnUpdate", nil)
+end
+
+--- A zone's column side and its landing's flash, made the first time it rises.
+function Rise.Sides(c)
+    c.sides = {}
+    for k = 1, Rise.SIDES do c.sides[k] = Tex(c, "warmap_fill", "ARTWORK", -3) end
+    c.flash = Tex(c, "warmap_fill", "ARTWORK", 5)
+end
+
+--- Lay the zones in list where the camera has them, each in the look it has now: waiting to rise (bare, its art under
+--- its ground), rising, or standing. Not full (Rise.Tick, a frame at a time as they move): the game's art only where
+--- it lies and how strongly it shows, not its layer or colour.
+local function LayZones(list, full)
+    local P, now = Skin(), GetTime()
+    local maxV = 1
+    for _, t in pairs(HOLD) do maxV = math.max(maxV, HeatOf(t)) end
+    local gr, gg, gb = RGB(P.ground)
+    local er, eg, eb = RGB(P.edge)
+    local font = GK.LOOK and GK.LOOK.title or TITLE_FONT
+    local vr, vg, vb = RGB(P.veil)
+    for _, c in ipairs(list) do
+        local x, y = ToScreen(c.x, c.y)
+        local bx, by = ToScreen(c.box[1], c.box[2])
+        local bw, bh = c.box[3] * cam.k, c.box[4] * cam.k
+        local t = HOLD[c.id]
+        local L = Ground() and GuildLook(GHOLD[c.id]) or Look(t, maxV)
+        local onArt = L.col > 0 or L.grey > 0
+        local here = c.id == S.hov or c.id == S.zone
+        local art                                    -- a zone nobody fought in shows no art: none is laid for it
+        if onArt then art = GameArt(c) end
+        if full then Rise.Mark(c, onArt, now) end
+        -- rising (Rise): how far up its column is (u), how high that lifts it (lift, in pixels), how strongly it shows
+        -- yet (fa) and how far it has landed (ring). Waiting, it stands bare, its art laid under its ground
+        local wait, u, lift, fa, ring = c.up == "wait", 0, 0, 1, nil
+        if type(c.up) == "number" and now - c.up < Rise.MS then
+            local q = (now - c.up) / Rise.MS
+            u = q < 0.42 and Rise.Out(q / 0.42) or 1 - Rise.Ease((q - 0.42) / 0.58)
+            lift, fa = GK.WarHex.r * cam.k * 0.55 * u, math.min(1, q * 5)
+            if q > 0.78 then ring = (q - 0.78) / 0.22 end
+        end
+        if wait then L, onArt = Rise.BARE, false end
+        local ty = by - lift                         -- its top, lifted as it rises
+        Place(c.shadow, bx, by + (here and 4 or 1.5) + 3 * u, bw, bh)
+        c.shadow:SetAlpha((here and 0.6 or 0.42) + 0.2 * u)
+        -- the column's side: its shape again and again, a step apart, from where it stands up to its lifted top
+        if lift > 0 and not c.sides then Rise.Sides(c) end
+        if c.sides then
+            for k, sd in ipairs(c.sides) do
+                Place(sd, bx, by - lift * (k - 1) / Rise.SIDES, bw, bh)
+                sd:SetVertexColor(P.side[1] / 255, P.side[2] / 255, P.side[3] / 255, fa)
+                sd:SetShown(lift > 0)
+            end
+        end
+        Place(c.ground, bx, ty, bw, bh)
+        c.ground:SetVertexColor(gr, gg, gb, 1)
+        -- the painting where the game has no art; a zone waiting for its art shows its ground, not the painting a frame
+        Place(c.grey, bx, ty, bw, bh)
+        if L.red then c.grey:SetVertexColor(1, 0.6, 0.55) else c.grey:SetVertexColor(1, 0.93, 0.8) end
+        c.grey:SetAlpha(L.grey * fa)
+        c.grey:SetShown(L.grey > 0 and art == nil)
+        Place(c.col, bx, ty, bw, bh)
+        c.col:SetAlpha(L.col * fa)
+        c.col:SetShown(L.col > 0 and art == nil)
+        -- the game's art: one look where the painting has two, its grey and its colour, so as grey as the painting
+        -- would be and faded into the ground as far
+        if c.g then
+            local a = math.max(L.grey, L.col)
+            local on = art and (a > 0 or wait)       -- waiting: laid under its ground, drawn where nobody sees it
+            local d = on and a > 0 and 1 - L.col / a or 0
+            local pg, pb = L.red and 0.6 or 0.93, L.red and 0.55 or 0.8
+            if on then
+                -- the whole sheet, laid so the zone's own part of it lands on its box: a mask takes no texcoords (cut
+                -- that way, the art showed only as a sliver in each zone, the owner's screenshot, 2026-12-18)
+                local at, sw, sh = c.atlas, GK.WarHex.w, GK.WarHex.h
+                local kx, ky = bw / at[3], bh / at[4]
+                Place(c.g.mask, bx - at[1] * kx, ty - at[2] * ky, sw * kx, sh * ky)
+            end
+            for _, p in ipairs(c.g.pieces) do
+                if on and p.on then
+                    Place(p.t, bx + p.fx * bw, ty + p.fy * bh, p.fw * bw, p.fh * bh)
+                    p.t:SetAlpha(fa)
+                    if full then                     -- as it moves, only its place and its strength change
+                        p.t:SetDrawLayer(wait and "BORDER" or "ARTWORK", p.sub)
+                        p.t:SetDesaturation(d)
+                        p.t:SetVertexColor(1, 1 + (pg - 1) * d, 1 + (pb - 1) * d)
+                        p.t:Show()
+                    end
+                elseif full then
+                    p.t:Hide()
+                end
+            end
+            Place(c.g.fade, bx, ty, bw, bh)
+            c.g.fade:SetVertexColor(gr, gg, gb, 1 - a)
+            c.g.fade:SetShown(on and not wait and a < 1)
+        end
+        Place(c.veil, bx, ty, bw, bh)
+        c.veil:SetVertexColor(vr, vg, vb, L.veil * fa)
+        c.veil:SetShown(L.veil > 0)
+        -- the wash: the heat views' colour over the painting, or a lost zone's red, added to its grey
+        Place(c.wash, bx, ty, bw, bh)
+        c.wash:SetBlendMode(L.red and "ADD" or "BLEND")
+        if L.red then
+            c.wash:SetVertexColor(0.3, 0.05, 0.04, fa)
+        elseif L.wash then
+            c.wash:SetVertexColor(L.wash[1] / 255, L.wash[2] / 255, L.wash[3] / 255, L.washA * fa)
+        end
+        c.wash:SetShown(L.red or L.wash ~= nil)
+        -- the rim of who holds it, dashed when even; a zone nobody fought in keeps a fine edge, so every zone stays a zone
+        Place(c.rim, bx, ty, bw, bh)
+        if full then
+            c.rim:SetTexture(MEDIA .. (L.even and "warmap_rimdash" or "warmap_rim"))
+            Coords(c.rim, c)
+        end
+        if L.rim then c.rim:SetVertexColor(Light(L.rim)) end
+        c.rim:SetAlpha(fa)
+        c.rim:SetShown(L.rim ~= nil)
+        Place(c.edge, bx, ty, bw, bh)
+        c.edge:SetVertexColor(er, eg, eb, P.edge[4])
+        c.edge:SetShown(L.rim == nil and not L.lined)
+        -- under the mouse a gold edge; as it lands, a ring in its holder's colour running out from it, and a flash
+        if ring and not here then
+            local sc, col = 1 + 0.3 * Rise.Out(ring), L.rim or L.wash or GOLD
+            Place(c.glow, bx - bw * (sc - 1) / 2, ty - bh * (sc - 1) / 2, bw * sc, bh * sc)
+            c.glow:SetVertexColor(col[1] / 255, col[2] / 255, col[3] / 255, 0.9 * (1 - ring))
+        else
+            Place(c.glow, bx, ty, bw, bh)
+            c.glow:SetVertexColor(1, 0.88, 0.55, 0.95)
+        end
+        c.glow:SetShown(here or ring ~= nil)
+        if c.flash then
+            Place(c.flash, bx, ty, bw, bh)
+            c.flash:SetVertexColor(1, 0.94, 0.78, ring and 0.5 * (1 - ring) ^ 2 or 0)
+            c.flash:SetShown(ring ~= nil)
+        end
+        -- the name: light on a painting, the page's ink on bare ground. On one line where the widest level stretch of
+        -- the zone holds it, else on two where two lines fit best (game_media.py's label_spot); always shown, so every
+        -- zone has its name ("mange mangler navn i det hele tatt", the owner, 2026-12-17)
+        local nr = c.nr * cam.k
+        if full then                                 -- the name stays where it is as the zone rises
+            local fs = Clamp(nr * 0.25, 9, 12)
+            c.label:SetFont(TEXT_FONT, fs, onArt and "OUTLINE" or "")
+            if onArt then
+                c.label:SetTextColor(1, 0.96, 0.84)
+            else
+                c.label:SetTextColor(P.name[1] / 255, P.name[2] / 255, P.name[3] / 255, P.name[4])
+            end
+            c.label:SetWidth(0)
+            c.label:SetText(c.shown)
+            local lx, ly = x, y
+            if c.two and (c.label:GetStringWidth() or 0) > c.w1 * cam.k + fs * 0.5 then
+                c.label:SetText(c.two)
+                lx, ly = ToScreen(c.x2, c.y2)
+            end
+            c.lsx, c.lsy = lx, ly
+            c.label:ClearAllPoints()
+            c.label:SetPoint("CENTER", map, "TOPLEFT", lx, -ly)
+            c.label:SetShown(not c.nameless)          -- the smallest zones go unnamed: their name is in the tooltip
+        end
+        c.num:SetShown(L.num ~= nil)
+        if L.num then
+            if full then
+                c.num:SetFont(font, Clamp(nr * 0.5, 11, 24), "THICKOUTLINE")
+                c.num:SetTextColor(1, 0.96, 0.84)
+                c.num:SetText(L.num)
+            end
+            c.num:ClearAllPoints()
+            c.num:SetPoint("CENTER", map, "TOPLEFT", x, -(y - nr * 0.08 - lift))
+        end
+    end
 end
 
 --- Lay every cell and the coast where the camera has them, in the look they have now.
@@ -692,121 +952,14 @@ local function DrawHex()
         c.ink:SetThickness(w)
         c.ink:SetColorTexture(P.coast[1] / 255, P.coast[2] / 255, P.coast[3] / 255, P.coast[4])
     end
-    local maxV = 1
-    for _, t in pairs(HOLD) do maxV = math.max(maxV, HeatOf(t)) end
-    local gr, gg, gb = RGB(P.ground)
-    local er, eg, eb = RGB(P.edge)
-    local font = GK.LOOK and GK.LOOK.title or TITLE_FONT
-    local vr, vg, vb = RGB(P.veil)
     -- the game's files a frame for the zones' art (GameArt): a frame, not a Draw, as the War Map draws more than once
-    -- as it opens (GetTime is the frame's own time)
-    if map.artAt ~= GetTime() then map.artAt, map.artLeft = GetTime(), 200 end
+    -- as it opens (GetTime is the frame's own time). A zone waits, bare, until its art is in and then rises (Rise), so
+    -- laying it more slowly is not seen, and no frame takes the game more than this many
+    if map.artAt ~= GetTime() then map.artAt, map.artLeft = GetTime(), 100 end
     map.artWait = nil
-    for _, c in ipairs(HEX) do
-        local x, y = ToScreen(c.x, c.y)
-        local bx, by = ToScreen(c.box[1], c.box[2])
-        local bw, bh = c.box[3] * cam.k, c.box[4] * cam.k
-        local t = HOLD[c.id]
-        local L = Ground() and GuildLook(GHOLD[c.id]) or Look(t, maxV)
-        local onArt = L.col > 0 or L.grey > 0
-        local here = c.id == S.hov or c.id == S.zone
-        Place(c.shadow, bx, by + (here and 4 or 1.5), bw, bh)
-        c.shadow:SetAlpha(here and 0.6 or 0.42)
-        Place(c.ground, bx, by, bw, bh)
-        c.ground:SetVertexColor(gr, gg, gb, 1)
-        local art                                    -- a zone nobody fought in shows no art: none is laid for it
-        if onArt then art = GameArt(c) end
-        -- the painting where the game has no art; a zone waiting for its art shows its ground, not the painting a frame
-        Place(c.grey, bx, by, bw, bh)
-        if L.red then c.grey:SetVertexColor(1, 0.6, 0.55) else c.grey:SetVertexColor(1, 0.93, 0.8) end
-        c.grey:SetAlpha(L.grey)
-        c.grey:SetShown(L.grey > 0 and art == nil)
-        Place(c.col, bx, by, bw, bh)
-        c.col:SetAlpha(L.col)
-        c.col:SetShown(L.col > 0 and art == nil)
-        -- the game's art: one look where the painting has two, its grey and its colour, so as grey as the painting
-        -- would be and faded into the ground as far
-        if c.g then
-            local a = math.max(L.grey, L.col)
-            local on = art and a > 0
-            local d = on and 1 - L.col / a or 0
-            local pg, pb = L.red and 0.6 or 0.93, L.red and 0.55 or 0.8
-            if on then
-                -- the whole sheet, laid so the zone's own part of it lands on its box: a mask takes no texcoords (cut
-                -- that way, the art showed only as a sliver in each zone, the owner's screenshot, 2026-12-18)
-                local at, sw, sh = c.atlas, GK.WarHex.w, GK.WarHex.h
-                local kx, ky = bw / at[3], bh / at[4]
-                Place(c.g.mask, bx - at[1] * kx, by - at[2] * ky, sw * kx, sh * ky)
-            end
-            for _, p in ipairs(c.g.pieces) do
-                if on and p.on then
-                    Place(p.t, bx + p.fx * bw, by + p.fy * bh, p.fw * bw, p.fh * bh)
-                    p.t:SetDesaturation(d)
-                    p.t:SetVertexColor(1, 1 + (pg - 1) * d, 1 + (pb - 1) * d)
-                    p.t:Show()
-                else
-                    p.t:Hide()
-                end
-            end
-            Place(c.g.fade, bx, by, bw, bh)
-            c.g.fade:SetVertexColor(gr, gg, gb, 1 - a)
-            c.g.fade:SetShown(on and a < 1)
-        end
-        Place(c.veil, bx, by, bw, bh)
-        c.veil:SetVertexColor(vr, vg, vb, L.veil)
-        c.veil:SetShown(L.veil > 0)
-        -- the wash: the heat views' colour over the painting, or a lost zone's red, added to its grey
-        Place(c.wash, bx, by, bw, bh)
-        c.wash:SetBlendMode(L.red and "ADD" or "BLEND")
-        if L.red then
-            c.wash:SetVertexColor(0.3, 0.05, 0.04, 1)
-        elseif L.wash then
-            c.wash:SetVertexColor(L.wash[1] / 255, L.wash[2] / 255, L.wash[3] / 255, L.washA)
-        end
-        c.wash:SetShown(L.red or L.wash ~= nil)
-        -- the rim of who holds it, dashed when even; a zone nobody fought in keeps a fine edge, so every zone stays a zone
-        Place(c.rim, bx, by, bw, bh)
-        c.rim:SetTexture(MEDIA .. (L.even and "warmap_rimdash" or "warmap_rim"))
-        Coords(c.rim, c)
-        if L.rim then c.rim:SetVertexColor(Light(L.rim)) end
-        c.rim:SetShown(L.rim ~= nil)
-        Place(c.edge, bx, by, bw, bh)
-        c.edge:SetVertexColor(er, eg, eb, P.edge[4])
-        c.edge:SetShown(L.rim == nil and not L.lined)
-        Place(c.glow, bx, by, bw, bh)
-        c.glow:SetVertexColor(1, 0.88, 0.55, 0.95)
-        c.glow:SetShown(here)
-        -- the name: light on a painting, the page's ink on bare ground. On one line where the widest level stretch of
-        -- the zone holds it, else on two where two lines fit best (game_media.py's label_spot); always shown, so every
-        -- zone has its name ("mange mangler navn i det hele tatt", the owner, 2026-12-17)
-        local nr = c.nr * cam.k
-        local fs = Clamp(nr * 0.25, 9, 12)
-        c.label:SetFont(TEXT_FONT, fs, onArt and "OUTLINE" or "")
-        if onArt then
-            c.label:SetTextColor(1, 0.96, 0.84)
-        else
-            c.label:SetTextColor(P.name[1] / 255, P.name[2] / 255, P.name[3] / 255, P.name[4])
-        end
-        c.label:SetWidth(0)
-        c.label:SetText(c.shown)
-        local lx, ly = x, y
-        if c.two and (c.label:GetStringWidth() or 0) > c.w1 * cam.k + fs * 0.5 then
-            c.label:SetText(c.two)
-            lx, ly = ToScreen(c.x2, c.y2)
-        end
-        c.lsx, c.lsy = lx, ly
-        c.label:ClearAllPoints()
-        c.label:SetPoint("CENTER", map, "TOPLEFT", lx, -ly)
-        c.label:SetShown(not c.nameless)          -- the smallest zones go unnamed: their name is in the tooltip
-        c.num:SetShown(L.num ~= nil)
-        if L.num then
-            c.num:SetFont(font, Clamp(nr * 0.5, 11, 24), "THICKOUTLINE")
-            c.num:SetTextColor(1, 0.96, 0.84)
-            c.num:SetText(L.num)
-            c.num:ClearAllPoints()
-            c.num:SetPoint("CENTER", map, "TOPLEFT", x, -(y - nr * 0.08))
-        end
-    end
+    LayZones(HEX, true)
+    if Rise.fresh then Rise.Start(GetTime()) end
+    Rise.Run()
     local none
     if Ground() then
         none = true
@@ -831,6 +984,34 @@ local function DrawHex()
             if map.hex:IsVisible() then DrawHex() end
         end)
     end
+end
+
+--- A frame of the zones rising: the next in line rises once its art is in and the one before it has had its gap,
+--- those rising move, and those that have landed stand. Then nothing runs until a zone waits again.
+function Rise.Tick()
+    local now, q = GetTime(), Rise.queue
+    local started, still, landed = {}, {}, {}
+    while q[1] and q[1].up ~= "wait" do table.remove(q, 1) end      -- a zone that shows nothing now
+    while q[1] and now >= Rise.next and Rise.Ready(q[1], now) do
+        local c = table.remove(q, 1)
+        c.up, Rise.next = now, now + Rise.gap
+        started[#started + 1] = c
+        while q[1] and q[1].up ~= "wait" do table.remove(q, 1) end
+    end
+    for _, c in ipairs(Rise.moving) do
+        if now - c.up >= Rise.MS then
+            c.up = nil
+            landed[#landed + 1] = c
+        else
+            still[#still + 1] = c
+        end
+    end
+    LayZones(still, false)
+    LayZones(started, true)                      -- its art over its ground now, its name lit
+    LayZones(landed, true)                       -- standing: its sides gone
+    for _, c in ipairs(started) do still[#still + 1] = c end
+    Rise.moving = still
+    if not (q[1] or still[1]) then map.hex:SetScript("OnUpdate", nil) end
 end
 
 -- ---------------------------------------------------------------------------
@@ -2321,6 +2502,17 @@ function Help.Build()
         local b = map.buttons.help
         if self.level then b:SetFrameLevel(self.level) end
         self.level = nil
+        if Rise.held then                            -- the very first time: now the map, and its zones rise (Rise)
+            Rise.held = nil
+            map.hex:SetAlpha(1)
+            Rise.Stop()
+            if map:IsVisible() and map.hex:IsShown() then
+                Rise.fresh = true
+                Draw()
+            else
+                Rise.played = nil                    -- shut with the window: they rise when it next opens
+            end
+        end
     end)
     h:Hide()
     if LIB.RegisterPopup then LIB.RegisterPopup(h) else tinsert(UISpecialFrames, "GrudgekeeperWarMapHelp") end
@@ -2459,6 +2651,7 @@ local function Build(frame)
     map.bg = map:CreateTexture(nil, "BACKGROUND", nil, 0)
     map.hex = CreateFrame("Frame", nil, map)
     map.hex:SetAllPoints()
+    map.hex:SetScript("OnHide", function() Rise.Stop() end)      -- a zone's own map up, or the window shut
     map.zone = CreateFrame("Frame", nil, map)
     map.zone:SetAllPoints()
     map.zone:Hide()
@@ -2534,6 +2727,7 @@ local function Build(frame)
     map:SetScript("OnHide", function(self)
         drag = nil
         self:SetScript("OnUpdate", nil)
+        Rise.Stop()
     end)
     -- the hover follows the mouse while it is over the map: a timer, not an OnUpdate left running
     local ticker
@@ -2583,7 +2777,7 @@ local function Build(frame)
     BuildPage()
     -- what tools/smoke_grudgekeeper.py reads: the frames, the zones, the zone's own map that is up and its marks
     GK.warMapFrames = { map = map, page = page, cells = HEX, sheet = function() return sheet end, marks = marks,
-        regions = regionLines, banners = banners, help = function() return Help.frame end }
+        regions = regionLines, banners = banners, help = function() return Help.frame end, rise = Rise }
 end
 
 -- the tab, beside News (before You, which starts the friendly side)
@@ -2593,8 +2787,22 @@ GK.AddLedgerPage({
     icon = "Interface\\Icons\\INV_Misc_Map_01",
     body = function(frame)
         if not body then Build(frame) end
+        -- once a session the zones rise (Rise). The very first time behind the help's card, as it closes; till then
+        -- the map is all but see-through rather than hidden, so the game may load its art meanwhile (not measured)
+        local held
+        if not Rise.played then
+            Rise.played = true
+            if GK.db.warHelpSeen then
+                Rise.fresh = true
+            else
+                held = true
+                map.hex:SetAlpha(0.01)
+            end
+        end
         Again()
         if not GK.db.warHelpSeen then Help.Show() end      -- the first time: what the War Map is
+        -- held only once its card is up: as the card is built it hides once, and that is not the player shutting it
+        if held then Rise.held = true end
     end,
 })
 
