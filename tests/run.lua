@@ -3956,15 +3956,7 @@ test("what's new: short notes from him about no one, each with a button to where
         ["1.5.0"] = { "Eyes on them", "Put an enemy in your Death Note", "Death Note" },
         ["1.6.0"] = { "Blood in a row", "String your kills together", "Settings" },
         ["1.7.0"] = { "Who's slacking?", "puts my ledger beside guild chat", "Settings" },
-        ["1.9.0"] = { "Louder now", "a fanfare of its own", "Leaderboard" },
-        -- drawn as a scroll only in a picture or a test: opened, it is the patch notes (2026-11-23)
-        ["1.12.0"] = { "Patch notes", "A new version of Grudgekeeper is here", "Patch notes" },
-        ["1.13.0"] = { "Patch notes", "a quick setup for your settings", "Patch notes" },
-        ["1.14.0"] = { "Patch notes", "your grudges across all your characters", "Patch notes" },
-        ["1.15.0"] = { "Patch notes", "pay the bounties you owe", "Patch notes" },
-        ["1.16.0"] = { "Patch notes", "the public board", "Patch notes" },
-        ["1.17.0"] = { "Patch notes", "your pet's kills now count as yours", "Patch notes" },
-        ["1.18.0"] = { "Patch notes", "the War Map", "Patch notes" } }
+        ["1.9.0"] = { "Louder now", "a fanfare of its own", "Leaderboard" } }
     for id, w in pairs(want) do
         local d = GK.LetterContent({ id = 1, kind = "news", news = id })
         eq(d.note, true, id)
@@ -3976,7 +3968,17 @@ test("what's new: short notes from him about no one, each with a button to where
         assert(not table.concat(d.lines, " "):find("%d"), id .. ": no numbers, those are on the Points heading")
         eq(d.buttons[1][1], w[3], id)
     end
-    eq(GK.LetterContent({ id = 1, kind = "news", sample = true }).title, "Patch notes", "a sample: the latest")
+    -- From 1.12.0 the letter opens the patch notes and has no words of its own: one thing says what is new ("men
+    -- hvorfor har vi patch notes og news ? skal det ikke være samme?", then "Fjern brevteksten", the owner,
+    -- 2026-12-18). Drawn all the same, it says only that, and opens them.
+    for _, id in ipairs({ "1.12.0", "1.13.0", "1.14.0", "1.15.0", "1.16.0", "1.17.0", "1.18.0" }) do
+        local d = GK.LetterContent({ id = 1, kind = "news", news = id })
+        eq(d.title .. ": " .. table.concat(d.lines, " / "), "Patch notes: Grudgekeeper has been updated.",
+            id .. ": no words of its own")
+        eq(d.buttons[1][1], "Patch notes", id .. ": the way to them")
+    end
+    eq(GK.LetterContent({ id = 1, kind = "news", sample = true }).lines[1], "Grudgekeeper has been updated.",
+        "a sample: the same")
 end)
 
 test("the settings page and the help say the release, not how many changes there have been", function()

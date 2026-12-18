@@ -260,7 +260,7 @@ function GK.SlainLetter(v, times, zone, autoOrder)
         autoOrder = autoOrder or nil })
 end
 
---- The test panel's What's new: a real letter's way in, for nobody's news (Debug.lua).
+--- The test panel's What's new: a real letter's way in, for nobody's news (Debug.lua). It opens the latest notes.
 function GK.NewsForTest() return Add("news", { sample = true }, true) end
 
 --- /grudge test: one of each, so the look can be judged without a fight. Marked as samples: their
@@ -288,7 +288,10 @@ end
 -- med assists og kalkuleringer" (the owner, 2026-11-12) - a letter, as all his news is, never a window
 -- of its own. Someone who skipped a release gets each letter they missed, oldest first: 1.5.0's came the
 -- same day as 1.4.0's (the owner, 2026-11-12: "må vel ha enda en what's new da"). The next one: its id at
--- the end of NEWS, and its words in NEWS_WORDS.
+-- the end of NEWS and its notes in PATCH_NOTES. From 1.12.0 the letter only says there is news and opens the notes
+-- (GK.ShowLetter), so it has no words of its own: one thing says what is new ("men hvorfor har vi patch notes og
+-- news ? skal det ikke være samme?", then "Fjern brevteksten", the owner, 2026-12-18). NEWS_WORDS keeps the
+-- letters from before the notes, still read as scrolls.
 local NEWS = { "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.9.0", "1.12.0", "1.13.0", "1.14.0", "1.15.0", "1.16.0", "1.17.0",
     "1.18.0" }
 local LATEST = NEWS[#NEWS]
@@ -332,44 +335,6 @@ local NEWS_WORDS = {
         "",
         "I've added rungs to the ladder as well. The last ones are further off than they were - you'll have to earn them.",
     }, "seal_red", "Leaderboard", function() GK.OpenLedgerView("Leaderboard", "board") end },
-    -- From 1.12.0 an update's letter opens its patch notes (GK.OpenPatchNotes, below) in place of a scroll: these
-    -- words stand only where a scroll is drawn anyway (a picture of it, a test).
-    ["1.12.0"] = { "Patch notes", {
-        "A new version of Grudgekeeper is here, with a Death list of your own and a Mode for streaming.",
-        "",
-        "The patch notes say what is new.",
-    }, "seal_red", "Patch notes", function() GK.OpenPatchNotes("1.12.0") end },
-    ["1.13.0"] = { "Patch notes", {
-        "A new version of Grudgekeeper is here: a quick setup for your settings, and the news you missed while away.",
-        "",
-        "The patch notes say what is new.",
-    }, "seal_red", "Patch notes", function() GK.OpenPatchNotes("1.13.0") end },
-    ["1.14.0"] = { "Patch notes", {
-        "A new version of Grudgekeeper is here: your grudges across all your characters, and one Death Note for them if you like.",
-        "",
-        "The patch notes say what is new.",
-    }, "seal_red", "Patch notes", function() GK.OpenPatchNotes("1.14.0") end },
-    ["1.15.0"] = { "Patch notes", {
-        "A new version of Grudgekeeper is here: pay the bounties you owe before you post new kill orders, and keep your score when you rename a character.",
-        "",
-        "The patch notes say what is new.",
-    }, "seal_red", "Patch notes", function() GK.OpenPatchNotes("1.15.0") end },
-    -- the public board's own version: "burde vi dele opp kanskje? .15 med fixes og .16 med public?" (the owner, 2026-12-01)
-    ["1.16.0"] = { "Patch notes", {
-        "Grudgekeeper has been updated with the public board: kill orders and a leaderboard for your whole faction.",
-        "",
-        "Open the patch notes to see what's new.",
-    }, "seal_red", "Patch notes", function() GK.OpenPatchNotes("1.16.0") end },
-    ["1.17.0"] = { "Patch notes", {
-        "Grudgekeeper has been updated: your pet's kills now count as yours, and most lists have a search box.",
-        "",
-        "Open the patch notes to see what's new.",
-    }, "seal_red", "Patch notes", function() GK.OpenPatchNotes("1.17.0") end },
-    ["1.18.0"] = { "Patch notes", {
-        "Grudgekeeper has been updated with the War Map: a map of Azeroth that fills in as you fight.",
-        "",
-        "Open the patch notes to see what's new.",
-    }, "seal_red", "Patch notes", function() GK.OpenPatchNotes("1.18.0") end },
 }
 
 --- The news letters not seen yet, oldest first: all of them when none was, those after the one seen last,
@@ -1003,8 +968,14 @@ local function NoteContent(L)
     local function PostOn() GK.OpenPost({ key = L.n, guid = L.guid, c = L.c, r = L.r, l = L.l }) end
     local closing = CLOSING[L.kind]
     if L.kind == "news" then
-        -- What's new (GK.DeliverNews, NEWS_WORDS); a sample has no id and says the latest
-        local w = NEWS_WORDS[L.news] or NEWS_WORDS[LATEST]
+        -- What's new (GK.DeliverNews): a letter from before the patch notes says its own words (NEWS_WORDS). One with
+        -- notes opens them and is never drawn (GK.ShowLetter); should it be, it says only that, and opens them.
+        local w = NEWS_WORDS[L.news]
+        if not w then
+            local id = PATCH_NOTES[L.news] and L.news or nil
+            return "Patch notes", { "Grudgekeeper has been updated." }, nil, "seal_red", false,
+                { "Patch notes", function() GK.OpenPatchNotes(id) end }
+        end
         for i, line in ipairs(w[2]) do p[i] = line end
         return w[1], p, nil, w[3], false, { w[4], w[5] }
     end
@@ -2139,13 +2110,15 @@ function GK.ShowLetter(i)
         GK.CloseLetters()
         return
     end
-    -- an update's letter with patch notes opens them, read, in place of a scroll (2026-11-23)
+    -- an update's letter with patch notes opens them, read, in place of a scroll (2026-11-23); the test panel's
+    -- sample opens the latest's, as the real one would
     local P = list[math.max(1, math.min(i or #list, #list))]
-    if P and P.kind == "news" and not P.sample and PATCH_NOTES[P.news] then
+    local notesFor = P and P.kind == "news" and (P.sample and PATCH_LATEST or P.news)
+    if notesFor and PATCH_NOTES[notesFor] then
         P.read = true
         holding[P] = nil
         GK.CloseLetters()
-        GK.OpenPatchNotes(P.news)
+        GK.OpenPatchNotes(notesFor)
         GK.NoticeUpdate(false)
         GK.Changed()
         return
