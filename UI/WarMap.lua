@@ -38,6 +38,7 @@ local OUT_X, OUT_TOP, OUT_FOOT = 7, 7, 7
 -- Its ends meet the title bar's foot and the frame's foot, 6 over the body and 8 under it.
 local DIV_X, DIV_W, DIV_TOP, DIV_FOOT = MAP_W + 10, 12, 6, 8
 local ZOOM_MAX = 3                               -- the closest zoom, against the whole honeycomb
+local NAMES_BACK = 2                             -- Guild and Public: from this zoom the held zones' names are back (two clicks on +)
 local ROW_H = 26
 local ZONE_FIT = 0.97                            -- how much of the box a zone's map fills (the mockup's landInZone)
 local SPREAD, LANDED = 1.4, 2.3                  -- a zone's fights land one by one over 1.4 s, the last done by 2.3
@@ -93,6 +94,14 @@ end
 --- Guild or Public: ground held by the most kills and assists, which deaths take none of.
 local function Ground() return S.war == "guild" or S.war == "public" end
 local function Public() return S.war == "public" end
+--- Guild and Public: a zone someone holds shows their banner in place of its name, until you zoom in twice. 30 banners
+--- and 40 names on 43 zones was "ekstremt trangt" (the owner, 2026-12-18, on 1.18.0 live; the mockup's A + B, "Bygg
+--- A + B"). The tooltip names every zone, and Mine has no banners, so its names stay.
+local function BannerOnly(c)
+    if not Ground() or hcam.k > hcam.k0 * NAMES_BACK then return false end
+    local t = GHOLD[c.id]
+    return t ~= nil and t.own ~= nil
+end
 --- Public is there while the public board is on (rule 7.3), or with the made-up players of /grudge debug warmap.
 local function PublicShown() return GK.warFakePublic ~= nil or (GK.PublicActive ~= nil and GK.PublicActive() == true) end
 
@@ -455,7 +464,8 @@ local function PlaceBanner(n, text, x, y, fs, col, dim)
 end
 
 --- On each piece of a guildmate's ground, their first name on a banner over the zone nearest its middle, just above that
---- zone's own name, which moves a little down for it. One banner to a piece, never a letter: "bannerne for hvem som eier
+--- zone's own name, which moves a little down for it; where the name gives way (BannerOnly), on the name's own spot.
+--- One banner to a piece, never a letter: "bannerne for hvem som eier
 --- sonen [er] vanskelig å lese og inconsistent mtp om det står Y eller You" (the owner, 2026-12-17).
 local function DrawBanners()
     local n = 0
@@ -904,8 +914,9 @@ local function LayZones(list, full)
             c.flash:SetShown(ring ~= nil)
         end
         -- the name: light on a painting, the page's ink on bare ground. On one line where the widest level stretch of
-        -- the zone holds it, else on two where two lines fit best (game_media.py's label_spot); always shown, so every
-        -- zone has its name ("mange mangler navn i det hele tatt", the owner, 2026-12-17)
+        -- the zone holds it, else on two where two lines fit best (game_media.py's label_spot); shown, so every zone has
+        -- its name ("mange mangler navn i det hele tatt", the owner, 2026-12-17), but in Guild and Public a held zone's
+        -- banner stands there in its place until you zoom in (BannerOnly)
         local nr = c.nr * cam.k
         if full then                                 -- the name stays where it is as the zone rises
             local fs = Clamp(nr * 0.25, 9, 12)
@@ -926,6 +937,7 @@ local function LayZones(list, full)
             c.label:ClearAllPoints()
             c.label:SetPoint("CENTER", map, "TOPLEFT", lx, -ly)
             c.label:SetShown(not c.nameless)          -- the smallest zones go unnamed: their name is in the tooltip
+            if BannerOnly(c) then c.label:Hide() end  -- its banner on the name's spot (DrawBanners, with no name to lift)
         end
         c.num:SetShown(L.num ~= nil)
         if L.num then

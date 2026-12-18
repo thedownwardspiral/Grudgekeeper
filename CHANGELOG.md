@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **War Map.** In Guild and Public, a zone someone holds now shows only their banner, so the map is easier to read. Zoom in to see the zone names again, or hold your mouse over a zone.
+
 ## 1.18.0
 
 - **Kill orders with gold.** A guild kill order with gold on it now stays up until the target dies. Without gold, it still runs out after 7 days.
