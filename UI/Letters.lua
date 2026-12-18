@@ -366,8 +366,7 @@ local NEWS_WORDS = {
         "Open the patch notes to see what's new.",
     }, "seal_red", "Patch notes", function() GK.OpenPatchNotes("1.17.0") end },
     ["1.18.0"] = { "Patch notes", {
-        "Grudgekeeper has been updated with the War Map: a map of Azeroth that fills in as you fight. Some say less is "
-            .. "more, but more is usually more. We'll keep trying new ideas, so let's see how you like this one.",
+        "Grudgekeeper has been updated with the War Map: a map of Azeroth that fills in as you fight.",
         "",
         "Open the patch notes to see what's new.",
     }, "seal_red", "Patch notes", function() GK.OpenPatchNotes("1.18.0") end },
@@ -412,7 +411,8 @@ end
 -- en 'open settings' knapp som kan sende de til settings", the owner, 2026-11-24); thanks, a version's thank you, in a
 -- frame of its own above the rest ("thanks kan stå øverst!", the owner, 2026-12-01); picture, a picture's file in
 -- Media, 2:1, at the very top, and a click on it does what the button does ("kanskje med noe bilde som teaser hva war
--- map er", the owner, 2026-12-17).
+-- map er", the owner, 2026-12-17); intro, a few words of the owner's own under it, before New (1.18.0's "less is more",
+-- looked for there and not in the letter: "oppdaterte du ikke news med less is more greia", 2026-12-18).
 -- Drawn as B of three (the owner's pick, 2026-12-01: "velg B", after "liker ikke formateringa og wording"): each
 -- point's lead a line of its own in the title's type, the text under it, a faint rule between points.
 local PATCH_NOTES = {
@@ -563,7 +563,9 @@ local PATCH_NOTES = {
             { "Wanted posters", "Kill order posters now show the game's own character models, your target in their own gear." },
             { "Raid markers", "Right-clicking a mob in a dungeon to set a raid marker works again." },
         } },
-    }, { "Open War Map", function() GK.OpenWarMap() end }, picture = "notes_warmap" },
+    }, { "Open War Map", function() GK.OpenWarMap() end }, picture = "notes_warmap",
+        intro = "Some say less is more, but more is usually more. We'll keep trying new ideas, so let's see how you "
+            .. "like this one." },
 }
 local PATCH_LATEST = "1.18.0"
 GK.PATCH_NOTES, GK.PATCH_LATEST = PATCH_NOTES, PATCH_LATEST       -- for tools/smoke_grudgekeeper.py
@@ -724,6 +726,14 @@ local function ShowNotes(head, sub, p)
         thanks:SetBackdropColor(1, 1, 1, 0.12)
         thanks:SetBackdropBorderColor(GK.BLOOD[1], GK.BLOOD[2], GK.BLOOD[3], 0.35)
         y = y + tall + 4
+    end
+    -- then the version's own few words, in ink a step larger than a point's
+    if p.intro then
+        y = y + 6
+        n = n + 1
+        local intro = NotesLine(n, GK.INK, GK.TEXT_FONT, 13)
+        intro:SetText(p.intro)
+        Put(intro, "intro", 2)
     end
     -- Three steps apart in the game's own fonts (the owner's screenshot, 2026-12-01: "heders, titler og tekst er nesten
     -- like store så vanskelig å se noe formatering"): a part's heading large in the title's type with a line under it,
