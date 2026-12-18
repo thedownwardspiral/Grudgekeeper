@@ -260,7 +260,7 @@ function GK.SlainLetter(v, times, zone, autoOrder)
         autoOrder = autoOrder or nil })
 end
 
---- The test panel's What's new: a real letter's way in, for nobody's news (Debug.lua).
+--- The test panel's What's new: a real letter's way in, for nobody's news (Debug.lua). It opens the latest notes.
 function GK.NewsForTest() return Add("news", { sample = true }, true) end
 
 --- /grudge test: one of each, so the look can be judged without a fight. Marked as samples: their
@@ -288,8 +288,12 @@ end
 -- med assists og kalkuleringer" (the owner, 2026-11-12) - a letter, as all his news is, never a window
 -- of its own. Someone who skipped a release gets each letter they missed, oldest first: 1.5.0's came the
 -- same day as 1.4.0's (the owner, 2026-11-12: "må vel ha enda en what's new da"). The next one: its id at
--- the end of NEWS, and its words in NEWS_WORDS.
-local NEWS = { "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.9.0", "1.12.0", "1.13.0", "1.14.0", "1.15.0", "1.16.0", "1.17.0" }
+-- the end of NEWS and its notes in PATCH_NOTES. From 1.12.0 the letter only says there is news and opens the notes
+-- (GK.ShowLetter), so it has no words of its own: one thing says what is new ("men hvorfor har vi patch notes og
+-- news ? skal det ikke være samme?", then "Fjern brevteksten", the owner, 2026-12-18). NEWS_WORDS keeps the
+-- letters from before the notes, still read as scrolls.
+local NEWS = { "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.9.0", "1.12.0", "1.13.0", "1.14.0", "1.15.0", "1.16.0", "1.17.0",
+    "1.18.0" }
 local LATEST = NEWS[#NEWS]
 
 -- Each letter in his voice: two short paragraphs with air between and no numbers, and a button to where
@@ -331,39 +335,6 @@ local NEWS_WORDS = {
         "",
         "I've added rungs to the ladder as well. The last ones are further off than they were - you'll have to earn them.",
     }, "seal_red", "Leaderboard", function() GK.OpenLedgerView("Leaderboard", "board") end },
-    -- From 1.12.0 an update's letter opens its patch notes (GK.OpenPatchNotes, below) in place of a scroll: these
-    -- words stand only where a scroll is drawn anyway (a picture of it, a test).
-    ["1.12.0"] = { "Patch notes", {
-        "A new version of Grudgekeeper is here, with a Death list of your own and a Mode for streaming.",
-        "",
-        "The patch notes say what is new.",
-    }, "seal_red", "Patch notes", function() GK.OpenPatchNotes("1.12.0") end },
-    ["1.13.0"] = { "Patch notes", {
-        "A new version of Grudgekeeper is here: a quick setup for your settings, and the news you missed while away.",
-        "",
-        "The patch notes say what is new.",
-    }, "seal_red", "Patch notes", function() GK.OpenPatchNotes("1.13.0") end },
-    ["1.14.0"] = { "Patch notes", {
-        "A new version of Grudgekeeper is here: your grudges across all your characters, and one Death Note for them if you like.",
-        "",
-        "The patch notes say what is new.",
-    }, "seal_red", "Patch notes", function() GK.OpenPatchNotes("1.14.0") end },
-    ["1.15.0"] = { "Patch notes", {
-        "A new version of Grudgekeeper is here: pay the bounties you owe before you post new kill orders, and keep your score when you rename a character.",
-        "",
-        "The patch notes say what is new.",
-    }, "seal_red", "Patch notes", function() GK.OpenPatchNotes("1.15.0") end },
-    -- the public board's own version: "burde vi dele opp kanskje? .15 med fixes og .16 med public?" (the owner, 2026-12-01)
-    ["1.16.0"] = { "Patch notes", {
-        "Grudgekeeper has been updated with the public board: kill orders and a leaderboard for your whole faction.",
-        "",
-        "Open the patch notes to see what's new.",
-    }, "seal_red", "Patch notes", function() GK.OpenPatchNotes("1.16.0") end },
-    ["1.17.0"] = { "Patch notes", {
-        "Grudgekeeper has been updated: your pet's kills now count as yours, and most lists have a search box.",
-        "",
-        "Open the patch notes to see what's new.",
-    }, "seal_red", "Patch notes", function() GK.OpenPatchNotes("1.17.0") end },
 }
 
 --- The news letters not seen yet, oldest first: all of them when none was, those after the one seen last,
@@ -403,7 +374,10 @@ end
 -- { version, date, { { heading, { { lead, text, more } ... } } ... }, button, thanks = { lead, text } }: more is the
 -- line under a point, when it needs one; button, { words, what it does }, stands beside Close ("forholdsvis kort, og med
 -- en 'open settings' knapp som kan sende de til settings", the owner, 2026-11-24); thanks, a version's thank you, in a
--- frame of its own above the rest ("thanks kan stå øverst!", the owner, 2026-12-01).
+-- frame of its own above the rest ("thanks kan stå øverst!", the owner, 2026-12-01); picture, a picture's file in
+-- Media, 2:1, at the very top, and a click on it does what the button does ("kanskje med noe bilde som teaser hva war
+-- map er", the owner, 2026-12-17); intro, a few words of the owner's own under it, before New (1.18.0's "less is more",
+-- looked for there and not in the letter: "oppdaterte du ikke news med less is more greia", 2026-12-18).
 -- Drawn as B of three (the owner's pick, 2026-12-01: "velg B", after "liker ikke formateringa og wording"): each
 -- point's lead a line of its own in the title's type, the text under it, a faint rule between points.
 local PATCH_NOTES = {
@@ -532,8 +506,33 @@ local PATCH_NOTES = {
             { "Deaths", "A death to an enemy player now counts once, not twice." },
         } },
     }, { "Open settings", function() GK.OpenOptions("Quick setup") end } },
+    -- the War Map's version: "Vi må planlegge en bra "what's new" ! kanskje med noe bilde som teaser hva war map er"
+    -- (the owner, 2026-12-17), the picture, the button and these words as planned, picked "A, A, A" the same day. The
+    -- picture is the War Map in the mockup's Guild view, made-up names, from the map art the addon draws with
+    -- (art/lab/pvpmap/_teaser.html). 1.17.1 to 1.17.3 shipped with no notes of their own, so the changes players feel
+    -- most from them are here too ("add a few lines", the owner, 2026-12-17).
+    ["1.18.0"] = { "December 2026", {
+        { "New", {
+            { "War Map (beta)", "A map of Azeroth that fills in as you fight. Open the War Map tab beside News." },
+            { "Guild and Public", "See who in your guild, or on your whole faction, holds each zone this month.",
+              "Public needs the public board on." },
+            { "Window size", "Make Grudgekeeper's windows bigger or smaller under Settings > Appearance." },
+        } },
+        { "Changed", {
+            { "Guild kill orders", "An order with gold stays up until the target dies. You can have 15 open, up from 10." },
+            { "Public kill orders", "A public order now shows where its target struck and was last seen, with a pin on the map." },
+            { "Guild bounties", "Only guildmates in your group share a guild bounty." },
+            { "Public bounties", "A public bounty left unpaid for 3 days stops you posting orders or adding gold.",
+              "Send the gold by mail or trade, or pick Won't pay on the mailbox card." },
+            { "Leaving the guild", "A guildmate's orders come down when they leave. Yours are saved for your next guild." },
+            { "Wanted posters", "Kill order posters now show the game's own character models, your target in their own gear." },
+            { "Raid markers", "Right-clicking a mob in a dungeon to set a raid marker works again." },
+        } },
+    }, { "Open War Map", function() GK.OpenWarMap() end }, picture = "notes_warmap",
+        intro = "Some say less is more, but more is usually more. We'll keep trying new ideas, so let's see how you "
+            .. "like this one." },
 }
-local PATCH_LATEST = "1.17.0"
+local PATCH_LATEST = "1.18.0"
 GK.PATCH_NOTES, GK.PATCH_LATEST = PATCH_NOTES, PATCH_LATEST       -- for tools/smoke_grudgekeeper.py
 
 local NOTES_W, NOTES_H, NOTES_TEXT_W = 460, 520, 392      -- the notes scroll when they run past about 390
@@ -585,11 +584,23 @@ local function BuildNotes()
     f.close = GK.FrameButton(f, "Close", 110, function() f:Hide() end)
     f.close:SetPoint("BOTTOMRIGHT", -16, 14)
     -- a version's way to what it is about (Open settings): the notes close, and there it opens
-    f.go = GK.FrameButton(f, "", 130, function()
+    local function Go()
         local go = f.goFn
         f:Hide()
         if go then go() end
-    end)
+    end
+    f.go = GK.FrameButton(f, "", 130, Go)
+    -- a version's picture, at the top in a thin frame of the ink: a click on it goes where the button goes
+    f.pic = CreateFrame("Button", nil, f.body, "BackdropTemplate")
+    f.pic:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    f.pic.art = f.pic:CreateTexture(nil, "ARTWORK")
+    f.pic.art:SetPoint("TOPLEFT", 1, -1)
+    f.pic.art:SetPoint("BOTTOMRIGHT", -1, 1)
+    f.pic.lit = f.pic:CreateTexture(nil, "HIGHLIGHT")
+    f.pic.lit:SetAllPoints(f.pic.art)
+    f.pic.lit:SetColorTexture(1, 1, 1, 0.08)
+    f.pic:SetScript("OnClick", Go)
+    f.pic:Hide()
     f.go:SetPoint("RIGHT", f.close, "LEFT", -8, 0)
     f.go:Hide()
     notes = f
@@ -654,7 +665,17 @@ local function ShowNotes(head, sub, p)
         fs:SetWidth(NOTES_TEXT_W)
         y = y + (fs:GetStringHeight() or 12) + gap
     end
-    -- the thank you first, in its frame
+    -- a picture first, the width of the words and half as tall
+    f.pic:SetShown(p.picture ~= nil)
+    if p.picture then
+        f.pic.art:SetTexture("Interface\\AddOns\\Grudgekeeper\\Media\\" .. p.picture)
+        f.pic:ClearAllPoints()
+        f.pic:SetPoint("TOPLEFT", 0, -y)
+        f.pic:SetSize(NOTES_TEXT_W, NOTES_TEXT_W / 2)
+        f.pic:SetBackdropBorderColor(GK.INK[1], GK.INK[2], GK.INK[3], 0.6)
+        y = y + NOTES_TEXT_W / 2 + 4
+    end
+    -- the thank you next, in its frame
     local thanks = f.thanks
     thanks:SetShown(p.thanks ~= nil)
     if p.thanks then
@@ -671,11 +692,19 @@ local function ShowNotes(head, sub, p)
         thanks:SetBackdropBorderColor(GK.BLOOD[1], GK.BLOOD[2], GK.BLOOD[3], 0.35)
         y = y + tall + 4
     end
+    -- then the version's own few words, in ink a step larger than a point's
+    if p.intro then
+        y = y + 6
+        n = n + 1
+        local intro = NotesLine(n, GK.INK, GK.TEXT_FONT, 13)
+        intro:SetText(p.intro)
+        Put(intro, "intro", 2)
+    end
     -- Three steps apart in the game's own fonts (the owner's screenshot, 2026-12-01: "heders, titler og tekst er nesten
     -- like store så vanskelig å se noe formatering"): a part's heading large in the title's type with a line under it,
     -- a point's lead in the text's type in blood, its words in ink.
     for si, section in ipairs(p[2]) do
-        if si > 1 or p.thanks then y = y + 12 end
+        if si > 1 or p.thanks or p.picture then y = y + 12 end
         n = n + 1
         local h = NotesLine(n, GK.BLOOD, GK.TITLE_FONT, 22)
         h:SetText(section[1])
@@ -939,8 +968,14 @@ local function NoteContent(L)
     local function PostOn() GK.OpenPost({ key = L.n, guid = L.guid, c = L.c, r = L.r, l = L.l }) end
     local closing = CLOSING[L.kind]
     if L.kind == "news" then
-        -- What's new (GK.DeliverNews, NEWS_WORDS); a sample has no id and says the latest
-        local w = NEWS_WORDS[L.news] or NEWS_WORDS[LATEST]
+        -- What's new (GK.DeliverNews): a letter from before the patch notes says its own words (NEWS_WORDS). One with
+        -- notes opens them and is never drawn (GK.ShowLetter); should it be, it says only that, and opens them.
+        local w = NEWS_WORDS[L.news]
+        if not w then
+            local id = PATCH_NOTES[L.news] and L.news or nil
+            return "Patch notes", { "Grudgekeeper has been updated." }, nil, "seal_red", false,
+                { "Patch notes", function() GK.OpenPatchNotes(id) end }
+        end
         for i, line in ipairs(w[2]) do p[i] = line end
         return w[1], p, nil, w[3], false, { w[4], w[5] }
     end
@@ -1437,6 +1472,7 @@ local function SheetFrame(name, w, h, template)
     f:SetScript("OnDragStart", DragStart)
     f:SetScript("OnDragStop", DragStop)
     sheets[#sheets + 1] = f
+    GK.ScaleWindow(f)                                -- at the Window size picked (Core.lua)
     return f
 end
 
@@ -1920,6 +1956,7 @@ local function BuildLetter()
     f:Hide()
     -- where it stood, if it was moved (a key of its own: the iron frame's place was for a frame twice its size)
     if LIB.RegisterWindow then LIB.RegisterWindow(f, GK.db, "letter") end
+    GK.ScaleWindow(f, "letter")                      -- at the Window size picked, its place measured at it (Core.lua)
     -- Nothing is drawn again under the mouse while it is dragged: what changed meanwhile waits for it to be
     -- let go. The letter was filled again on every change the guild sent, as it moved: "det er noe rart med
     -- texten når jeg drar vinduet rundt, det flickerer" (the owner, 2026-11-18).
@@ -2073,13 +2110,15 @@ function GK.ShowLetter(i)
         GK.CloseLetters()
         return
     end
-    -- an update's letter with patch notes opens them, read, in place of a scroll (2026-11-23)
+    -- an update's letter with patch notes opens them, read, in place of a scroll (2026-11-23); the test panel's
+    -- sample opens the latest's, as the real one would
     local P = list[math.max(1, math.min(i or #list, #list))]
-    if P and P.kind == "news" and not P.sample and PATCH_NOTES[P.news] then
+    local notesFor = P and P.kind == "news" and (P.sample and PATCH_LATEST or P.news)
+    if notesFor and PATCH_NOTES[notesFor] then
         P.read = true
         holding[P] = nil
         GK.CloseLetters()
-        GK.OpenPatchNotes(P.news)
+        GK.OpenPatchNotes(notesFor)
         GK.NoticeUpdate(false)
         GK.Changed()
         return

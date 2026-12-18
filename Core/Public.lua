@@ -610,9 +610,9 @@ end
 -- roomy on purpose (the owner, 2026-12-02: "Build it now", on "omtrent ett level per 3 minutter under level 20 og ett
 -- per 10 minutter over"): nobody has measured how fast a 60 can drag someone through a dungeon on Forever, and too
 -- tight a rate hides honest players. It can be tightened after the beta.
--- Where each letter carries it (PublicOrders.lua, PublicScores.lua). A claim said again (K) carries the level at the
+-- Where each letter carries it (PublicOrders.lua, PublicScores.lua, PublicWar.lua). A claim said again (K) carries the level at the
 -- kill, which may be below the hunter's now (SayAll), so a K is held to the upper bounds only and never kept.
-local LEVEL_AT = { W = 16, G = 6, K = 5, D = 7, N = 6, L = 3, S = 7 }
+local LEVEL_AT = { M = 3, W = 16, G = 6, K = 5, D = 7, N = 6, L = 3, S = 7 }
 local LOW_LEVELS = 20                   -- a level below this takes at least LOW_RATE seconds, from it HIGH_RATE
 local LOW_RATE, HIGH_RATE = 3 * 60, 10 * 60
 -- Levels that can come at once: the next one, which they may have been about to make when we heard them, and one more

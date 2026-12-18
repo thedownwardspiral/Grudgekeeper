@@ -15,14 +15,15 @@ to this file.
     Off", that opens it. **Picked**
 1.3 With the switch on, you are on the public leaderboard. Mode Private and "What you share: Nothing" keep you off
     everything public. **Picked**
-1.4 Only seven things go on the public channel:
+1.4 Only eight things go on the public channel:
     - an order;
     - a pledge of gold;
     - a claim or a witness;
     - a claim you won't pay, or its taking back (rule 4.6, since 2026-12-01);
     - that you were not paid on an order you claimed, or its taking back (rule 4.7, since 2026-12-02);
     - your own score this week;
-    - where you saw an order's target, as the spot you stood on (rule 7.6, since 2026-12-14).
+    - where you saw an order's target, as the spot you stood on (rule 7.6, since 2026-12-14);
+    - your own kills and assists per zone this week, for the War Map (rule 9.2, since 2026-12-17).
 1.5 Never public:
     - kills, deaths and assists one by one;
     - rank-ups, streaks, sprees and revenge;
@@ -30,8 +31,8 @@ to this file.
     - the guild's leaderboard and all-time scores;
     - Versus and the Death Note;
     - Karma (Shame and Kudos);
-    - sightings and zones, but the zone where an order's target struck (rule 2.10) and where an order's target was seen
-      (rule 7.6);
+    - sightings and zones, but the zone where an order's target struck (rule 2.10), where an order's target was seen
+      (rule 7.6), and your own kills and assists per zone this week (rule 9.2);
     - helpers and payments;
     - automatic orders from a death, and guild orders.
 1.6 Nothing public pops up. A stranger's order or row never brings a letter, toast, sound or chat line. Only those
@@ -240,6 +241,39 @@ to this file.
     new posters an hour. Its own orders are said again every 15 minutes (plus or minus 3), and 60 s after joining;
     with more of its own than fits in 8.3's share, some wait for a later round. There is no ask-and-answer.
 8.6 A message from the other side turns the board off, and says so once.
+
+## 9. The War Map's Public tab
+
+Planned and built 2026-12-17 (Core/PublicWar.lua; "Build it now"), and not yet seen in the game. The owner asked for it ("skal vi legge til en public også for de som liker å ha på "public". så kan alle
+på serveren krige om områder") and picked A in all three choices ("Yes, A for all"). The design document, with a Public
+tab of made-up players: https://claude.ai/artifact/LyM6QuBXcCgmS5NCbLDaVV
+The round went from a week to a calendar month the same day ("kanskje en månedlig reset er bedre ... la det resette
+den 1. i hver måned", and "Yes, A, A, A"): a week was too short to take ground, and all time too long to ever catch up.
+
+9.1 The War Map gets a third tab, Public, beside Mine and Guild. It works like Guild, with everyone on your faction who
+    has the board on: a zone is held by whoever has the most kills and assists there this round, and a tie stays with
+    whoever held it first. Deaths take no ground. A round is a calendar month, from 00:00 UTC on the 1st, and the tab
+    starts again then; the leaderboard stays weekly (6.1). It shows only while the switch is on (7.3). The channel is your faction's (8.1), so the
+    other faction is never on it. Players hold zones one by one, not guilds: a guild's name would be the sender's own
+    word, and anyone could write any guild. **Picked**
+9.2 One message, about the sender's own kills and assists per zone this round:
+    `M;1;level;class;roundId;side;zone,count;zone,count;...`, the round as yyyymm (202612), with up to 20 zones, the ones with the most, each by the
+    War Map's map id, and the checksum on the end (5.2). That is about 210 of the 255 bytes, so it is never split (8.4). It
+    goes when its numbers changed, and at most once an hour, so the map never says where a player is now; the hour
+    holds across a relog. **Picked**
+9.3 It goes while the board is on and What you share is Everything, as a sighting does (7.6). At anything else, none
+    goes, and the tab still shows everyone else's. **Picked**
+9.4 What a receiver believes: a zone's number never goes down within a round, nor all the zones together; and they
+    grow at most 150 an hour (50 kills and 100 assists), counted from when the sender was first heard, or from the 1st
+    for a new one. The leaderboard's row is no bound: it is the week's, and a round's count is more from its second
+    week on. A message that breaks one hides the sender for the rest of the round here, and for the week on the
+    leaderboard (6.4); one the leaderboard hid is not read here either. Hide this player (5.5) drops it, and the level
+    is held as in 5.3.
+9.5 A client keeps, for each zone, the 10 players with the most there this round, and its own characters on top: at
+    most 430 rows, and 100 who broke a bound. A new one takes the place of the lowest in that zone, never of a higher one.
+9.6 The tab shows what Guild shows: how many zones are yours, who holds the most, and who holds each zone; on a zone,
+    its 10 with the most and what you need to take it. Its page says "This month, on your faction. Scores are
+    self-reported. Round ends in 14 days." Names go on banners in class colours, and you in gold.
 
 ## Still to learn in the game, before any code (#14)
 

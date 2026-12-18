@@ -41,7 +41,7 @@ local FACE_K = 1.04
 local L = { nameY = 208, name = 18, levelGap = 4, level = 10, head = 262, money = 282, why = 314,
     small = 344, smallPot = 314, gold = 84, silver = 56, gap = 18, whyIn = 30,
     bar = 2, barIn = 24, barGap = 8, heading = 12,
-    fullHead = 26, fullSay = 44, fullTop = 84, fullRow = 31, fullIn = 22, withdraw = 84 }
+    fullHead = 26, fullSay = 44, fullTop = 84, fullRow = 31, fullIn = 22, withdraw = 84, fullShown = 10, fullBar = 12 }
 
 local frame
 local target            -- { key, guid, c, r, rf, l }
@@ -227,7 +227,7 @@ local function Said(words)
 end
 
 -- ---------------------------------------------------------------------------
--- Full: your ten, each to withdraw
+-- Full: your fifteen, each to withdraw (ten until 1.17.4); ten in sight, the rest scroll
 -- ---------------------------------------------------------------------------
 --- The half's poster and its boxes, shown or not: your full list takes their place.
 local function ShowSheet(on)
@@ -237,19 +237,19 @@ end
 
 local function FullRow(i)
     local f = frame.full
-    local r = CreateFrame("Frame", nil, f)
-    r:SetSize(W - 2 * L.fullIn, L.fullRow)
-    r:SetPoint("TOPLEFT", L.fullIn, -(L.fullTop + (i - 1) * L.fullRow))
+    local r = CreateFrame("Frame", nil, f.list.body)
+    r:SetSize(W - 2 * L.fullIn - L.fullBar, L.fullRow)
+    r:SetPoint("TOPLEFT", 0, -(i - 1) * L.fullRow)
     r.name = r:CreateFontString(nil, "ARTWORK")
     Ink(r.name, INK, TEXT_FONT, 12)
     r.name:SetPoint("TOPLEFT", 0, -3)
-    r.name:SetWidth(W - 2 * L.fullIn - L.withdraw - 8)
+    r.name:SetWidth(W - 2 * L.fullIn - L.fullBar - L.withdraw - 8)
     r.name:SetJustifyH("LEFT")
     r.name:SetWordWrap(false)
     r.what = r:CreateFontString(nil, "ARTWORK")
     Ink(r.what, FADED, TEXT_FONT, 10)
     r.what:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -2)
-    r.what:SetWidth(W - 2 * L.fullIn - L.withdraw - 8)
+    r.what:SetWidth(W - 2 * L.fullIn - L.fullBar - L.withdraw - 8)
     r.what:SetJustifyH("LEFT")
     r.what:SetWordWrap(false)
     r.withdraw = GK.FrameButton(r, "Withdraw", L.withdraw, function()
@@ -280,6 +280,8 @@ local function ShowFull(t, mine)
         r:Show()
     end
     for i = #mine + 1, #f.rows do f.rows[i]:Hide() end
+    f.list.body:SetHeight(math.max(1, #mine) * L.fullRow)
+    f.list:SetVerticalScroll(0)
     f:Show()
 end
 
@@ -486,6 +488,33 @@ local function Build(parent)
     frame.full.say:SetPoint("TOP", 0, -L.fullSay)
     frame.full.say:SetWidth(W - 2 * L.fullIn)
     frame.full.say:SetSpacing(2)
+    -- the rows: ten in sight, the rest scroll - the game's bar where the client has it, else the wheel alone
+    -- (as Letters.lua's patch notes)
+    local list = CreateFrame("ScrollFrame", nil, frame.full)
+    list:SetPoint("TOPLEFT", L.fullIn, -L.fullTop)
+    list:SetSize(W - 2 * L.fullIn - L.fullBar, L.fullShown * L.fullRow)
+    list.body = CreateFrame("Frame", nil, list)
+    list.body:SetSize(W - 2 * L.fullIn - L.fullBar, L.fullRow)
+    list:SetScrollChild(list.body)
+    frame.full.list = list
+    local barMade = false
+    if ScrollUtil and ScrollUtil.InitScrollFrameWithScrollBar then
+        local ok, bar = pcall(CreateFrame, "EventFrame", nil, frame.full, "MinimalScrollBar")
+        if ok and type(bar) == "table" then
+            bar:SetPoint("TOPLEFT", list, "TOPRIGHT", 4, 0)
+            bar:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 4, 0)
+            if bar.SetHideIfUnscrollable then pcall(bar.SetHideIfUnscrollable, bar, true) end
+            barMade = pcall(ScrollUtil.InitScrollFrameWithScrollBar, list, bar)
+            if not barMade then bar:Hide() end
+        end
+    end
+    if not barMade then
+        list:EnableMouseWheel(true)
+        list:SetScript("OnMouseWheel", function(self, delta)
+            local range = self:GetVerticalScrollRange() or 0
+            self:SetVerticalScroll(math.max(0, math.min(range, (self:GetVerticalScroll() or 0) - delta * L.fullRow)))
+        end)
+    end
     frame.full:Hide()
 end
 
@@ -582,10 +611,13 @@ function GK.PostPlan(t)
     else
         p.case = mine and "change" or "new"
         p.title, p.bounty = "KILL ORDER", "Bounty"
-        -- one line on the poster where three sentences stood: nothing is taken now, and it runs a week
-        p.small = "You pay it by mail when it's fulfilled - runs 7 days"
+        -- one line on the poster where three sentences stood: nothing is taken now, and with gold it runs until they
+        -- die (Guild.lua ORDER_DAYS, 2026-12-15); without, a week, which its card says
+        p.small = "You pay by mail when it's fulfilled. With gold, it stays up until they die."
         p.button = mine and "Change it" or "Post it"
-        p.amount = mine and mine.reward or 0
+        -- your order on them from the guild you left (Guild.lua GK.SaveEarlier): its gold and note, to post again
+        p.earlier = not mine and GK.EarlierFor and GK.EarlierFor(t.key) or nil
+        p.amount = mine and mine.reward or (p.earlier and p.earlier.reward) or 0
         -- a new one where you have as many open as there can be: your list, to withdraw one (ShowFull)
         if not mine then
             p.open = GK.MyOpenOrders and GK.MyOpenOrders() or {}       -- Guild.lua's, where it is loaded
@@ -593,7 +625,7 @@ function GK.PostPlan(t)
         end
     end
     p.asksWhy = not pot
-    p.note = mine and mine.note or ""
+    p.note = (mine and mine.note) or (p.earlier and p.earlier.note) or ""
     return p
 end
 

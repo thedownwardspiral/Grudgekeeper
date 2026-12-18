@@ -43,6 +43,37 @@ local function Same(a, b)
     return type(a) == "string" and type(b) == "string" and GK.SameName(GK.Lower(a), GK.Lower(b))
 end
 
+-- TSM doesn't hide the game's mail window: it keeps it shown and moves it far off the screen (LibTSMWoW Move.lua:
+-- TOPLEFT at 100000, 100000). Shown, the card stood beside it - pushed into the screen's corner, as far as it could go
+-- - and Fill in mail filled a letter nobody could see ("den burde feste seg til tsm vinduet og ikke bare langt oppe i
+-- hjørnet", the owner, 2026-12-15).
+--- The game's own window, shown and on the screen. Off it only where the game can say so: one not laid out yet is on it.
+local function GameMailHere()
+    if not (MailFrame and MailFrame:IsShown()) then return false end
+    local left, bottom = MailFrame:GetLeft(), MailFrame:GetBottom()
+    local right, top = UIParent:GetRight(), UIParent:GetTop()
+    if not (left and bottom and right and top) then return true end
+    local s, u = MailFrame:GetEffectiveScale() or 1, UIParent:GetEffectiveScale() or 1
+    return left * s < right * u and bottom * s < top * u
+end
+
+--- TSM's mail window, while TSM says it shows one (TSM_API): the biggest of TSM's frames on UIParent that is shown. TSM
+--- names none of them, and gives each its own __debug table (LibTSMUI Widgets.lua). nil without TSM, or a TSM that
+--- does it otherwise: then the card stands where it stands with no window to go beside.
+local function TsmMailWindow()
+    if not (TSM_API and TSM_API.IsUIVisible) then return nil end
+    local ok, shown = pcall(TSM_API.IsUIVisible, "MAILING")
+    if not (ok and shown) then return nil end
+    local best, most
+    for _, f in ipairs({ UIParent:GetChildren() }) do
+        if type(f) == "table" and type(rawget(f, "__debug")) == "table" and f:IsShown() then
+            local area = (f:GetWidth() or 0) * (f:GetHeight() or 0)
+            if not most or area > most then best, most = f, area end
+        end
+    end
+    return best
+end
+
 --- When a debt began: a guild order's kill, or a public claim we heard.
 local function OwedSince(e)
     if e.public then return e.o.owed and e.o.owed.t or 0 end
@@ -128,7 +159,7 @@ local function Letter(entry)
 end
 
 local function Fill(entry)
-    if not (MailFrame and MailFrame:IsShown()) then return end   -- the game's own window: the boxes it fills are its
+    if not GameMailHere() then return end   -- the game's own window, on the screen: the boxes it fills are its
     local l = Letter(entry)
     if MailFrameTab2 then MailFrameTab2:Click() end
     if SendMailNameEditBox then SendMailNameEditBox:SetText(l.to) end
@@ -226,7 +257,7 @@ local function Build()
 end
 
 local function Update()
-    local atMail = MailFrame and MailFrame:IsShown()      -- the game's own window: the card beside it, Fill in at work
+    local atMail = GameMailHere()      -- the game's own window on the screen: the card beside it, Fill in at work
     local open = mailOpen or atMail or preview
     local owed = open and AllOwed() or {}
     if #owed == 0 then
@@ -270,13 +301,17 @@ local function Update()
     card.more:SetPoint("TOPLEFT", 56, -y)
     if #owed > n then y = y + 16 end
     card.note:SetPoint("TOPLEFT", 20, -(y + 4))
-    card:SetHeight(y + 40)
+    local tsm = not atMail and mailOpen and TsmMailWindow() or nil      -- TSM's window instead: the card beside it
     -- the test's: "hva betyr 'fill in leaves the name and the gold empty'?" (the owner, 2026-11-24)
-    card.note:SetText(not GK.testMode and "Mail or trade them the money and it is marked paid by itself."
+    card.note:SetText(not GK.testMode and (tsm and ("Mail or trade them the money and it is marked paid by itself. To "
+        .. "use Fill in mail, press WoW UI in TSM.") or "Mail or trade them the money and it is marked paid by itself.")
         or named and "A test, but a real letter: Fill in mail writes the name you gave and the gold, and Send sends it."
         or "Only a test: Fill in mail adds no name and no gold, so nothing real is sent.")
+    -- as tall as the note: two lines, or three with TSM's
+    card:SetHeight(y + 4 + math.max(26, math.ceil(card.note:GetStringHeight() or 0)) + 10)
     card:ClearAllPoints()
     if atMail then card:SetPoint("TOPLEFT", MailFrame, "TOPRIGHT", 6, 0)
+    elseif tsm then card:SetPoint("TOPLEFT", tsm, "TOPRIGHT", 6, 0)
     else card:SetPoint("CENTER", UIParent, "CENTER", 260, 60) end
     card:Show()
 end
@@ -398,9 +433,15 @@ function GK.StartMail()
             frameHooked = true
             MailFrame:HookScript("OnShow", function() Update() end)
             MailFrame:HookScript("OnHide", function() if card and card:IsShown() then Update() end end)
+            -- and moved: TSM's switch moves the game's window onto the screen or off it, and never hides it (above)
+            hooksecurefunc(MailFrame, "SetPoint", function()
+                if mailOpen then C_Timer.After(0, function() if mailOpen then Update() end end) end
+            end)
         end
         if card then card.dismissed = nil end
         Update()
+        -- once more when the other addons have had MAIL_SHOW too: TSM shows its window then
+        C_Timer.After(0, function() if mailOpen then Update() end end)
     end)
     LIB.On("MAIL_CLOSED", function()
         mailOpen = nil

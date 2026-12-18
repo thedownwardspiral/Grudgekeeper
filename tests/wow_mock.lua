@@ -159,6 +159,7 @@ function M.boot(opts)
         if name == "LibForever-1.0" then return M.LIB end
     end })
     env.time = function() return M.base + math.floor(M.clock) end
+    env.date = function(f, t) return os.date(f, t or env.time()) end    -- the game's, on the test's clock
     env.GetTime = function() return M.clock end
     env.strtrim = function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
     env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
@@ -256,7 +257,7 @@ function M.boot(opts)
 
     local GK = {}
     for _, file in ipairs({ "Core/Core.lua", "Core/Alts.lua", "Core/Notes.lua", "Core/Import.lua", "Core/Public.lua",
-            "Core/PublicOrders.lua", "Core/PublicScores.lua" }) do
+            "Core/PublicOrders.lua", "Core/PublicScores.lua", "Core/WarRecord.lua" }) do
         M.loadFile(file, GK)
     end
     -- opts.ui: the ledger's side of the notes (NotesUI.lua), with stand-ins for the files it builds on

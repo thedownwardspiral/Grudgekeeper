@@ -117,6 +117,15 @@ local function Suggestions(kind)
     if target then
         Add(target, GK.Describe(target.l, target.c, target.r), "Your target")
     end
+    -- your orders from the guild you left, to post again here: "når han skal legge ut kan vi vise "dine tidligere
+    -- orders"" (the owner, 2026-12-15). Their gold and note are filled in when you pick one (Post.lua).
+    if kind == "order" and GK.EarlierOrders then
+        for _, e in ipairs(GK.EarlierOrders()) do
+            Add({ key = e.n, guid = e.guid, c = e.c, r = e.r, l = e.l },
+                (e.reward or 0) > 0 and ("from your old guild - " .. GK.MoneyText(e.reward)) or "from your old guild",
+                "Your earlier orders")
+        end
+    end
     -- the kill orders already up, to add to rather than post twice, as the owner asked on 2026-11-23 (in our notes'
     -- words, not theirs). Biggest bounty first; the seal and the gold stand at the row's right (RowMark).
     if kind == "order" and GK.OpenOrders then

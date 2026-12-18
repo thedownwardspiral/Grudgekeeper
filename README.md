@@ -3,8 +3,15 @@
 World PvP score-keeping for WoW: Forever: who you killed, who killed you and how often, a guild
 leaderboard, and kill orders with a bounty on them.
 
-- `/grudge` opens the window: kill orders, the leaderboard, your Death Note, the grudges, the guild's news,
-  your own page and Karma, where Shame and Kudos are its two views. Letters and the settings are the two red buttons beside the X.
+- `/grudge` opens the window: kill orders, the leaderboard, your Death Note, the grudges, the guild's news, the War
+  Map, your own page and Karma, where Shame and Kudos are its two views. Letters and the settings are the two red buttons beside the X.
+  Make the windows bigger or smaller, from 80% to 150%, under Settings, Appearance.
+- The **War Map** tab beside News (in beta) is a map of Kalimdor and the Eastern Kingdoms that fills in as you fight: a zone is
+  yours when your kills and assists there outnumber your deaths. **Guild** shows who in your guild holds each zone, by
+  the most kills and assists there, and **Public**, while the public board is on, who on your faction does. The
+  monthly standings start over on the 1st. Each zone shows its own map from the game, and the gear on the map switches
+  to the game's zone pictures or to our AI-generated paintings. Click a zone to see your fights on its own map;
+  `/grudge map` opens it.
 - The kill orders page lists the open orders: those with gold first, the biggest first, then those with
   none, the newest first, with how long ago each was posted.
 - The kill orders page has **Guild**, **Mine** and **Done** under its title, and **Public** while the public board
@@ -14,7 +21,10 @@ leaderboard, and kill orders with a bounty on them.
 - Where a page shows more than one thing - this week or all time, who killed you or the guild, the guild's news
   or only yours - tabs under the title switch between them.
 - `/grudge post` writes a kill order on your target, or asks who when you have none. Posted on someone
-  you saw a moment ago, it tells the guild where: the zone, and their pin on the world map.
+  you saw a moment ago, it tells the guild where: the zone, and their pin on the world map. An order with gold on it
+  stays up until the target dies, and one without runs out after a week. You can have 15 open at a time. When someone
+  leaves the guild, their orders come down; your own are saved, and offered under Your earlier orders when you post in
+  your next guild.
 - Each page of the window that you can add to has its action at the top - **Post a kill order**, **Add
   someone**, **Put someone on Shame** and **Give someone kudos**. It asks who:
   your target, the enemies you met lately, your group and who just left it, or a name you type. For a kill

@@ -2711,7 +2711,7 @@ end)
 --- Guild.lua with the letters an order would bring counted, not written (Letters.lua is not loaded).
 local function bootOrders()
     local GK, LIB = boot({ me = ME })
-    assert(loadfile(W.dir .. "Core/Guild.lua"))("Grudgekeeper", GK)
+    W.loadFile("Core/Guild.lua", GK)                -- through the mock, so a control can cut a rule out of it
     local letters = {}
     for _, kind in ipairs({ "OrderLetter", "CompleteLetter", "PaidLetter", "ExpiredLetter" }) do
         GK[kind] = function() letters[#letters + 1] = kind end
@@ -3888,7 +3888,7 @@ test("what's new: every letter missed, oldest first, once; none on a first insta
     GK.DeliverNews(false)
     eq(#GK.char.letters, 0, "a moment after login, not under the loading screen")
     W.advance(6)
-    eq(#GK.char.letters, 11)
+    eq(#GK.char.letters, 12)
     eq(GK.char.letters[1].news, "1.4.0", "the oldest first")
     eq(GK.char.letters[2].news, "1.5.0")
     eq(GK.char.letters[3].news, "1.6.0")
@@ -3900,17 +3900,18 @@ test("what's new: every letter missed, oldest first, once; none on a first insta
     eq(GK.char.letters[9].news, "1.15.0")
     eq(GK.char.letters[10].news, "1.16.0")
     eq(GK.char.letters[11].news, "1.17.0")
-    eq(GK.db.newsSeen, "1.17.0")
+    eq(GK.char.letters[12].news, "1.18.0")
+    eq(GK.db.newsSeen, "1.18.0")
     GK.DeliverNews(false)                          -- the next login
     W.advance(6)
-    eq(#GK.char.letters, 11, "once")
+    eq(#GK.char.letters, 12, "once")
 
     local GK1 = bootSheets({ me = ME })
     function GK1.NoticeUpdate() end
     GK1.db.newsSeen = "1.4.0"                      -- on 1.4.0: its letter came then
     GK1.DeliverNews(false)
     W.advance(6)
-    eq(#GK1.char.letters, 10)
+    eq(#GK1.char.letters, 11)
     eq(GK1.char.letters[1].news, "1.5.0", "only the ones after it")
     eq(GK1.char.letters[2].news, "1.6.0")
     eq(GK1.char.letters[3].news, "1.7.0")
@@ -3921,13 +3922,14 @@ test("what's new: every letter missed, oldest first, once; none on a first insta
     eq(GK1.char.letters[8].news, "1.15.0")
     eq(GK1.char.letters[9].news, "1.16.0")
     eq(GK1.char.letters[10].news, "1.17.0")
+    eq(GK1.char.letters[11].news, "1.18.0")
 
     local GK2 = bootSheets({ me = ME })
     function GK2.NoticeUpdate() end
     GK2.DeliverNews(true)
     W.advance(6)
     eq(#GK2.char.letters, 0, "a first install: nothing is new")
-    eq(GK2.db.newsSeen, "1.17.0", "and not later either")
+    eq(GK2.db.newsSeen, "1.18.0", "and not later either")
 
     local GK3 = bootSheets({ me = ME })
     function GK3.NoticeUpdate() end
@@ -3935,7 +3937,7 @@ test("what's new: every letter missed, oldest first, once; none on a first insta
     GK3.DeliverNews(false)
     W.advance(6)
     eq(#GK3.char.letters, 0, "letters off: none")
-    eq(GK3.db.newsSeen, "1.17.0")
+    eq(GK3.db.newsSeen, "1.18.0")
 
     local GK4 = bootSheets({ me = ME })
     function GK4.NoticeUpdate() end
@@ -3954,14 +3956,7 @@ test("what's new: short notes from him about no one, each with a button to where
         ["1.5.0"] = { "Eyes on them", "Put an enemy in your Death Note", "Death Note" },
         ["1.6.0"] = { "Blood in a row", "String your kills together", "Settings" },
         ["1.7.0"] = { "Who's slacking?", "puts my ledger beside guild chat", "Settings" },
-        ["1.9.0"] = { "Louder now", "a fanfare of its own", "Leaderboard" },
-        -- drawn as a scroll only in a picture or a test: opened, it is the patch notes (2026-11-23)
-        ["1.12.0"] = { "Patch notes", "A new version of Grudgekeeper is here", "Patch notes" },
-        ["1.13.0"] = { "Patch notes", "a quick setup for your settings", "Patch notes" },
-        ["1.14.0"] = { "Patch notes", "your grudges across all your characters", "Patch notes" },
-        ["1.15.0"] = { "Patch notes", "pay the bounties you owe", "Patch notes" },
-        ["1.16.0"] = { "Patch notes", "the public board", "Patch notes" },
-        ["1.17.0"] = { "Patch notes", "your pet's kills now count as yours", "Patch notes" } }
+        ["1.9.0"] = { "Louder now", "a fanfare of its own", "Leaderboard" } }
     for id, w in pairs(want) do
         local d = GK.LetterContent({ id = 1, kind = "news", news = id })
         eq(d.note, true, id)
@@ -3973,7 +3968,17 @@ test("what's new: short notes from him about no one, each with a button to where
         assert(not table.concat(d.lines, " "):find("%d"), id .. ": no numbers, those are on the Points heading")
         eq(d.buttons[1][1], w[3], id)
     end
-    eq(GK.LetterContent({ id = 1, kind = "news", sample = true }).title, "Patch notes", "a sample: the latest")
+    -- From 1.12.0 the letter opens the patch notes and has no words of its own: one thing says what is new ("men
+    -- hvorfor har vi patch notes og news ? skal det ikke være samme?", then "Fjern brevteksten", the owner,
+    -- 2026-12-18). Drawn all the same, it says only that, and opens them.
+    for _, id in ipairs({ "1.12.0", "1.13.0", "1.14.0", "1.15.0", "1.16.0", "1.17.0", "1.18.0" }) do
+        local d = GK.LetterContent({ id = 1, kind = "news", news = id })
+        eq(d.title .. ": " .. table.concat(d.lines, " / "), "Patch notes: Grudgekeeper has been updated.",
+            id .. ": no words of its own")
+        eq(d.buttons[1][1], "Patch notes", id .. ": the way to them")
+    end
+    eq(GK.LetterContent({ id = 1, kind = "news", sample = true }).lines[1], "Grudgekeeper has been updated.",
+        "a sample: the same")
 end)
 
 test("the settings page and the help say the release, not how many changes there have been", function()
@@ -5311,7 +5316,8 @@ test("settings: Quick setup first, nine chapters in two groups, and every saved 
         minimap = "Buttons & tabs", menuFile = "Right-click menu", menuOrder = "Right-click menu",
         menuDeathNote = "Right-click menu", menuGuild = "Right-click menu", menuProfile = "Right-click menu",
         menuShame = "Right-click menu", menuKudos = "Right-click menu", menuNotes = "Right-click menu",
-        look = "Appearance", oldPortraits = "Appearance", shotFulfil = "Appearance", shotEveryKill = "Appearance" }
+        look = "Appearance", oldPortraits = "Appearance", shotFulfil = "Appearance", shotEveryKill = "Appearance",
+        windowScale = "Appearance" }
     for key, chapter in pairs(where) do
         local _, ch = Find(key)
         eq(ch.name, chapter, key)
@@ -9526,6 +9532,504 @@ end, {
       '        elseif (it.name or ""):lower():find(want) then', "UI/Window.lua" },
     { "the heading kept", "                out[#out + 1] = head\n", "", "UI/Window.lua" },
     { "the heading once", "                head = nil\n", "", "UI/Window.lua" },
+})
+
+-- "ingen av de andre er med i guilden. så det skal jo ikke gis penger til de da" (the owner, 2026-12-15): our kill on a
+-- guild order, in a group of a guildmate the lib knows, one only the game says is ours, and a stranger. The stranger
+-- gets no part of the bounty and is not named.
+controlled("guild orders: only guildmates in our group share the bounty, never a stranger with us", function()
+    local GK, LIB = bootOrders()
+    W.LIB.Debounce = function() end
+    GK.FaceOf = function() return {} end
+    local saved = {}
+    local stubs = {
+        IsInGroup = function() return true end,
+        IsInRaid = function() return false end,
+        GetNumGroupMembers = function() return 4 end,
+        UnitExists = function(unit) return W.units[unit] ~= nil end,
+        UnitIsUnit = function(a, b) return a == b end,
+        UnitIsVisible = function(unit) return W.units[unit] ~= nil end,
+        UnitIsInMyGuild = function(unit) return unit == "party2" end,
+    }
+    for k, fn in pairs(stubs) do saved[k], _G[k] = _G[k], fn end
+    local ok, err = pcall(function()
+        W.LIB.guildHeard[W.LIB.FullName(KARI)] = true           -- heard on the guild's addon channel
+        W.units.party1, W.units.party2, W.units.party3 = KARI, GAERD, POLSE
+        assert(GK.PostOrder({ key = GANK, c = "ROGUE", r = "Orc", l = 60 }, 9000), "posted")
+        local o
+        for _, x in pairs(GK.Store().orders) do if x.by == ME then o = x end end
+        GK.Fulfil(o, "Searing Gorge")
+        eq(table.concat(o.helpers or {}, ","), KARI .. "," .. GAERD, "the two guildmates, not the stranger")
+        local to = {}
+        for _, e in ipairs(GK.Owed()) do to[#to + 1] = e.to .. " " .. e.share end
+        table.sort(to)
+        eq(table.concat(to, ", "), GAERD .. " 3000, " .. KARI .. " 3000", "a third each, nothing to the stranger")
+        local f
+        for _, m in ipairs(W.takeSent()) do if m.text:sub(1, 2) == "F;" then f = m.text end end
+        eq(fieldsOf(f)[6], KARI .. "," .. GAERD, "the F names only them")
+    end)
+    for k in pairs(stubs) do _G[k] = saved[k] end
+    W.units.party1, W.units.party2, W.units.party3 = nil, nil, nil
+    if not ok then error(err, 0) end
+end, {
+    { "only guildmates", "and InMyGuild(unit, key) then", " then", "Core/Guild.lua" },
+    { "the lib's guildmates", "        if LIB.KnownGuildie(key) then return true end\n", "", "Core/Guild.lua" },
+    { "the game's guildmates", "        return yes == true\n", "        return false\n", "Core/Guild.lua" },
+})
+
+-- "uten penger, la de fade bort. med penger, stå til de er drept. øk antall orders hver kan legge ut til 15" (the owner,
+-- 2026-12-15). An order with gold goes out with an end two weeks on, for a client from before that keeps no more.
+controlled("guild orders: with gold one stays up until they die, with none it runs out, fifteen open each", function()
+    local GK = bootOrders()
+    W.LIB.Debounce = function() end
+    GK.FaceOf = function() return {} end
+    GK.PruneRecent = GK.PruneRecent or function() end
+    GK.PruneSeen = GK.PruneSeen or function() end
+    W.takeSent()
+    local now = time()
+    local gold = assert(GK.PostOrder({ key = "Gold One", c = "ROGUE", r = "Orc", l = 60 }, 5000), "with gold")
+    local none = assert(GK.PostOrder({ key = "None One", c = "ROGUE", r = "Orc", l = 60 }, 0), "with none")
+    local said
+    for _, m in ipairs(W.takeSent()) do
+        if m.text:sub(1, 2) == "C;" and fieldsOf(m.text)[4] == "Gold One" then said = m.text end
+    end
+    assert(said, "the one with gold went out")
+    eq(tonumber(fieldsOf(said)[11]) >= now + 14 * GK.DAY, true, "its end said two weeks on")
+    -- Kari's, with gold, heard with three days to run
+    GK.ReceiveForTest("Grudgekeeper", msg("C", 1, 201, "Peer Gold-Realm", "ROGUE", "Orc", 35, "", 2000, now,
+        now + 3 * GK.DAY, "o", "", ""), "GUILD", KARI)
+    local hers = GK.Store().orders[KARI .. "#201"]
+    assert(hers and hers.state == "o", "Kari's order kept")
+    W.advance(8 * GK.DAY)
+    GK.Sweep()
+    eq(gold.state, "o", "ours with gold: still up after a week")
+    eq(hers.state, "o", "Kari's with gold: the same")
+    eq(none.state, "e", "with none: run out")
+    W.advance(60 * GK.DAY)
+    GK.Sweep()
+    eq(gold.state, "o", "two months on: still up")
+    -- fifteen open each, ours and a guildmate's; the one with none is no longer one of ours
+    for i = 1, 14 do
+        assert(GK.PostOrder({ key = "Target " .. i, c = "ROGUE", r = "Orc", l = 60 }, 0), "order " .. i)
+    end
+    eq(#GK.MyOpenOrders(), 15, "fifteen open")
+    eq(GK.PostOrder({ key = "Too Many", c = "ROGUE", r = "Orc", l = 60 }, 0), nil, "the sixteenth waits")
+    local t = time()
+    for i = 2, 16 do
+        GK.ReceiveForTest("Grudgekeeper", msg("C", 1, 200 + i, "Peer " .. i .. "-Realm", "ROGUE", "Orc", 35, "", 0, t,
+            t + GK.DAY, "o", "", ""), "GUILD", KARI)
+    end
+    local open = 0
+    for _, o in pairs(GK.Store().orders) do if o.by == KARI and o.state == "o" then open = open + 1 end end
+    eq(open, 15, "Kari's fifteen kept, the sixteenth not")
+end, {
+    { "with gold it stays up", " and GK.Pot(o) == 0 then", " then", "Core/Guild.lua" },
+    { "two weeks on the wire", "    if o.state == \"o\" and GK.Pot(o) > 0 then return math.max(o.exp or 0, time() + 14 * GK.DAY) end\n",
+      "", "Core/Guild.lua" },
+    { "fifteen", "local MAX_OPEN_PER_POSTER = 15", "local MAX_OPEN_PER_POSTER = 10", "Core/Guild.lua" },
+})
+
+-- "leaver du guilden, fjernes guild orders, men vi kan lagre en sånn "backup" spilleren kan ha til han blir med i ny
+-- guild. når han skal legge ut kan vi vise "dine tidligere orders"" (the owner, 2026-12-15).
+local function leaveOrders()
+    local GK = bootOrders()
+    W.LIB.Debounce = function(_, _, fn) fn() end
+    GK.FaceOf = function() return {} end
+    local now = time()
+    GK.ReceiveForTest("Grudgekeeper", msg("C", 1, 201, "Peer Gold-Realm", "ROGUE", "Orc", 35, "", 2000, now,
+        now + 3 * GK.DAY, "o", "", ""), "GUILD", KARI)
+    GK.ReceiveForTest("Grudgekeeper", msg("C", 1, 301, "Peer Two-Realm", "ROGUE", "Orc", 35, "", 1000, now,
+        now + 3 * GK.DAY, "o", "", ""), "GUILD", EDVARD)
+    GK.ReceiveForTest("Grudgekeeper", msg("T", 1, EDVARD, 301, 700), "GUILD", KARI)      -- Kari backs Edvard's
+    local s = GK.Store()
+    assert(s.orders[KARI .. "#201"] and s.orders[EDVARD .. "#301"], "both orders heard")
+    eq(s.orders[EDVARD .. "#301"].pot[KARI], 700, "Kari's share heard")
+    return GK, s
+end
+
+controlled("guild orders: one who leaves the guild takes their orders and shares down, their own word puts them back",
+function()
+    local GK, s = leaveOrders()
+    ERR_GUILD_LEAVE_S, ERR_GUILD_REMOVE_SS = "%s has left the guild.", "%s has been kicked out of the guild by %s."
+    GK.WatchLeaving()
+    W.LIB.fire("CHAT_MSG_SYSTEM", "Kari has left the guild.")
+    local hers, his = s.orders[KARI .. "#201"], s.orders[EDVARD .. "#301"]
+    eq(hers.state, "x", "Kari's order taken down")
+    eq(hers.left, true, "...as one whose poster left")
+    eq(his.state, "o", "Edvard's still up")
+    eq(his.pot and his.pot[KARI], nil, "Kari's share out of Edvard's pot")
+    for _, o in ipairs(GK.OpenOrders()) do
+        if o.by == KARI then error("Kari's order still among the open ones", 0) end
+    end
+    -- a guildmate who didn't see it passes hers on as open: still down
+    local t = time()
+    GK.ReceiveForTest("Grudgekeeper", msg("O", 1, KARI, 201, "Peer Gold-Realm", "ROGUE", "Orc", 35, "", 2000, t,
+        t + 3 * GK.DAY, "o", "", ""), "GUILD", EDVARD)
+    eq(hers.state, "x", "a relay doesn't put it back")
+    -- Kari's own word: she's in the guild after all
+    GK.ReceiveForTest("Grudgekeeper", msg("C", 1, 201, "Peer Gold-Realm", "ROGUE", "Orc", 35, "", 2000, t,
+        t + 3 * GK.DAY, "o", "", ""), "GUILD", KARI)
+    eq(hers.state, "o", "her own word puts it back")
+    eq(hers.left, nil, "...no longer one whose poster left")
+    -- kicked, said the other way
+    W.LIB.fire("CHAT_MSG_SYSTEM", "Kari has been kicked out of the guild by Edvard.")
+    eq(hers.state, "x", "kicked: down again")
+    -- an order of ours is never taken down so (the game says so of us in its own line)
+    local mine = assert(GK.PostOrder({ key = "Target One", c = "ROGUE", r = "Orc", l = 60 }, 0), "ours")
+    W.LIB.fire("CHAT_MSG_SYSTEM", ME .. " has left the guild.")
+    eq(mine.state, "o", "ours stays up on another's line")
+end, {
+    { "taken down", "                o.state, o.left, o.doneAt = \"x\", true, now\n", "", "Core/Guild.lua" },
+    { "shares out", "                o.pot[who] = nil\n", "", "Core/Guild.lua" },
+    { "only the poster's word", "    if o.left and o.state == \"x\" and state == \"o\" and not relayed then\n",
+      "    if o.left and o.state == \"x\" and state == \"o\" then\n", "Core/Guild.lua" },
+    { "the poster's word", "        o.state, o.left, o.doneAt, o.late = \"o\", nil, nil, nil\n", "", "Core/Guild.lua" },
+    { "kicked", "(removed and text:match(removed))", "nil", "Core/Guild.lua" },
+})
+
+controlled("guild orders: a whole roster without a guildmate takes theirs down, a partial one or one without us doesn't",
+function()
+    local GK, s = leaveOrders()
+    local rows
+    GetNumGuildMembers = function() return #rows end
+    GetGuildRosterInfo = function(i) return rows[i] end
+    local hers, his = s.orders[KARI .. "#201"], s.orders[EDVARD .. "#301"]
+    rows = { ME, EDVARD, nil }
+    GetNumGuildMembers = function() return 3 end
+    GK.CheckRoster()
+    eq(hers.state, "o", "a row not read yet: nothing")
+    rows = { EDVARD, "Someone Else" }
+    GetNumGuildMembers = function() return #rows end
+    GK.CheckRoster()
+    eq(hers.state, "o", "a roster without us: it doesn't spell names as we do, nothing")
+    rows = { ME, EDVARD }
+    W.LIB.guildHeard[KARI .. "-Realm"] = true
+    GK.CheckRoster()
+    eq(hers.state, "o", "heard on the guild's channel this session: still a guildmate")
+    W.LIB.guildHeard[KARI .. "-Realm"] = nil
+    GK.CheckRoster()
+    eq(hers.state, "x", "a whole roster without Kari: hers down")
+    eq(his.state, "o", "Edvard's up")
+    eq(his.pot and his.pot[KARI], nil, "and her share out of his")
+end, {
+    { "a whole roster", "        if not key then return end\n", "        if not key then key = \"?\" end\n",
+      "Core/Guild.lua" },
+    { "ours in it", "    if not (me and members[me]) then return end\n", "", "Core/Guild.lua" },
+    { "not one heard", "        if not LIB.KnownGuildie(who) then GK.LeftGuild(who) end\n",
+      "        GK.LeftGuild(who)\n", "Core/Guild.lua" },
+})
+
+controlled("guild orders: leaving keeps ours, to post again in the next guild with its gold and note", function()
+    local GK = bootOrders()
+    W.loadFile("UI/Letters.lua", GK)
+    W.loadFile("UI/Post.lua", GK)
+    GK.FaceOf = function() return {} end
+    GK.CheckOwnGuild()                                       -- where our orders are: this guild
+    local gold = assert(GK.PostOrder({ key = "Gold One", c = "ROGUE", r = "Orc", l = 60 }, 5000, "camps the bank"))
+    W.advance(60)
+    local none = assert(GK.PostOrder({ key = "None One", c = "ROGUE", r = "Orc", l = 60 }, 0))
+    local auto = assert(GK.PostOrder({ key = "Auto One", c = "ROGUE", r = "Orc", l = 60 }, 0, "", "r"))
+    local old = GK.Store()
+    -- "no guild" alone, as the client says for a while after login: nothing
+    W.inGuild = false
+    GK.CheckOwnGuild()
+    eq(gold.state, "o", "no guild named, no line: ours stay up")
+    ERR_GUILD_LEAVE_RESULT = "You have left the guild."
+    GK.WatchLeaving()
+    W.LIB.fire("CHAT_MSG_SYSTEM", "You have left the guild.")
+    eq(gold.state, "x", "we left: ours down on our side too")
+    eq(none.state, "x", "...each of them")
+    -- in another guild
+    W.inGuild, W.guildKey = true, "Other-Realm"
+    if GK.Store() == old then error("still the old guild's store", 0) end
+    local earlier = GK.EarlierOrders()
+    eq(#earlier, 2, "two to post again, not the one a death posted with no gold")
+    eq(earlier[1].n, "None One", "the latest kept first")
+    local plan = GK.PostPlan({ key = "Gold One" })
+    eq(plan.case, "new", "a new order here")
+    eq(plan.amount, 5000, "its gold filled in")
+    eq(plan.note, "camps the bank", "and its note")
+    local again = assert(GK.PostOrder({ key = "Gold One", c = "ROGUE", r = "Orc", l = 60 }, 5000, "camps the bank"))
+    eq(#GK.EarlierOrders(), 1, "posted again: no longer an earlier one")
+    GK.Withdraw(again)
+    eq(#GK.EarlierOrders(), 1, "...nor once the new one is withdrawn")
+    -- kicked while we were away: the client names another guild than our orders'
+    GK.CheckOwnGuild()
+    local here = assert(GK.PostOrder({ key = "Here One", c = "ROGUE", r = "Orc", l = 60 }, 100))
+    W.guildKey = "Third-Realm"
+    GK.CheckOwnGuild()
+    eq(here.state, "x", "in a third guild: ours in the second down")
+    eq(GK.EarlierFor("Here One") ~= nil, true, "...and kept")
+end, {
+    { "kept", "                    GK.SaveEarlier(me, o)\n", "", "Core/Guild.lua" },
+    { "down on our side", "                    if o.state == \"o\" then o.state, o.left, o.doneAt = \"x\", true, time() end\n",
+      "", "Core/Guild.lua" },
+    { "another guild named", "    if (gone or (now and was ~= now)) and type(was) == \"string\" then\n",
+      "    if gone and type(was) == \"string\" then\n", "Core/Guild.lua" },
+    { "not on no guild", "    if now and now:sub(-1) == \"-\" then now = nil end\n",
+      "    if now and now:sub(-1) == \"-\" then now = nil end\n    now = now or \"-\"\n", "Core/Guild.lua" },
+    { "no death's without gold", "    if o.auto and (o.reward or 0) == 0 then return end\n", "", "Core/Guild.lua" },
+    { "posted again", "    if GK.db and GK.db.earlier and GK.db.earlier[me] then GK.db.earlier[me][t.key] = nil end\n", "",
+      "Core/Guild.lua" },
+    { "gold filled in", "        p.amount = mine and mine.reward or (p.earlier and p.earlier.reward) or 0\n",
+      "        p.amount = mine and mine.reward or 0\n", "UI/Post.lua" },
+})
+
+-- ---------------------------------------------------------------------------
+-- Window size (Core.lua, GK.ScaleWindow; #106): "I can barely read the small text" (a player on CurseForge,
+-- 2026-12-05). Every window of ours drawn bigger or smaller as a whole, kept where it is, never past the screen.
+-- ---------------------------------------------------------------------------
+--- A window as far as the Window size reads and sets it. Placed by its top left corner on the screen's bottom left,
+--- as LibForever puts a moved window back (Windows.lua, Restore): the offsets are in the window's own units, so the
+--- corner on the screen is the offset times the scale, as in the game. Shown, or hung from another window.
+local function ScaledWindow(w, h, at)
+    local f = { w = w, h = h, scale = 1, shown = true, hooks = {} }
+    function f:GetWidth() return self.w end
+    function f:GetHeight() return self.h end
+    function f:GetScale() return self.scale end
+    function f:SetScale(s) self.scale = s end
+    function f:IsShown() return self.shown end
+    function f:HookScript(name, fn) self.hooks[name] = fn end
+    function f:SetSize(nw, nh)
+        self.w, self.h = nw, nh
+        if self.hooks.OnSizeChanged then self.hooks.OnSizeChanged(self, nw, nh) end
+    end
+    function f:ClearAllPoints() self.at = nil end
+    function f:SetPoint(point, onto, _, x, y) self.at = { point, onto, x, y } end
+    function f:GetPoint() if self.at then return self.at[1], self.at[2] end end
+    function f:GetLeft() return self.at and self.at[3] end
+    function f:GetTop() return self.at and self.at[4] end
+    --- where its top left corner is on the screen, in the screen's own units
+    function f:Corner() return self.at[3] * self.scale, self.at[4] * self.scale end
+    f:SetPoint("TOPLEFT", at or UIParent, "BOTTOMLEFT", 100, 700)
+    return f
+end
+
+--- The screen, w x h in UIParent's units, for fn; put back after, whatever fn does.
+local function onScreen(w, h, fn)
+    local was = _G.UIParent
+    _G.UIParent = { GetWidth = function() return w end, GetHeight = function() return h end }
+    local ok, err = pcall(fn)
+    _G.UIParent = was
+    if not ok then error(err, 0) end
+end
+
+local function near(a, b, msg)
+    if math.abs(a - b) > 0.001 then error(("%s: expected %.3f, got %.3f"):format(msg, b, a), 2) end
+end
+
+controlled("window size: kept, every window drawn at it where it stood, its saved place measured again, never "
+    .. "past the screen", function()
+    onScreen(1365, 768, function()                   -- a 16:9 screen at UI scale 1
+        local GK = boot()
+        GK.db.window = { x = 100, y = 700 }          -- the ledger moved there last session, at 100%
+        local ledger = ScaledWindow(792, 544)
+        GK.ScaleWindow(ledger, "window")
+        local sheet = ScaledWindow(400, 300)         -- one of the sheets, shut
+        sheet.shown = false
+        sheet:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
+        GK.ScaleWindow(sheet)
+        local hung = ScaledWindow(300, 200, ledger)  -- a sheet lying on the ledger, hung from it
+        GK.ScaleWindow(hung)
+        local letter = ScaledWindow(400, 300)
+        GK.ScaleWindow(letter, "letter")
+        eq(GK.WindowScale(), 1, "100% as installed")
+        eq(ledger.scale, 1, "...and the windows at it")
+
+        GK.SetWindowScale(120)
+        eq(GK.db.windowScale, 120, "kept for the account")
+        near(ledger.scale, 1.2, "the ledger")
+        near(sheet.scale, 1.2, "a sheet, shut")
+        near(hung.scale, 1.2, "a sheet on the ledger")
+        local l, t = ledger:Corner()
+        near(l, 100, "the ledger's left edge where it was")
+        near(t, 700, "...and its top")
+        near(GK.db.window.x * 1.2, 100, "its saved place, opened again at 120%, is where it stands")
+        near(GK.db.window.y * 1.2, 700, "...its top too")
+        eq(sheet.at[1], "CENTER", "a shut sheet keeps its own place")
+        eq(hung.at[2], ledger, "a sheet on the ledger stays hung from it")
+
+        GK.SetWindowScale(150)
+        near(sheet.scale, 1.5, "a sheet that fits: 150%")
+        near(ledger.scale, 768 / (544 + 40), "the ledger: as big as the screen holds it, its tabs too")
+        assert(ledger.h * ledger.scale + 40 <= 768 + 0.001, "the ledger fits on the screen")
+        l, t = ledger:Corner()
+        near(l, 100, "the corner kept again")
+        near(t, 700, "...its top too")
+        letter:SetSize(400, 600)                     -- a letter grown to its words
+        near(letter.scale, 768 / (600 + 40), "a window grown past the screen is drawn smaller again")
+
+        GK.SetWindowScale(80)
+        near(ledger.scale, 0.8, "smaller, whatever the screen")
+        GK.SetWindowScale(100)
+        eq(GK.db.windowScale, nil, "100% is the default, nothing kept")
+        GK.SetWindowScale(1000)
+        eq(GK.db.windowScale, nil, "a size the setting does not offer is not kept")
+        GK.db.windowScale = 1000                     -- a saved file is data
+        eq(GK.WindowScale(), 1, "...nor drawn")
+    end)
+    onScreen(1000, 500, function()                   -- a screen too small for the ledger at 100%
+        local GK = boot()
+        local ledger = ScaledWindow(792, 544)
+        GK.ScaleWindow(ledger, "window")
+        GK.SetWindowScale(120)
+        eq(ledger.scale, 1, "bigger is taken back to 100% at most, never below it")
+    end)
+end, {
+    { "the corner kept", '            f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l * k, t * k)', "", "Core/Core.lua" },
+    { "the saved place", "            pos.x, pos.y = pos.x * k, pos.y * k", "", "Core/Core.lua" },
+    { "the screen", "        return math.max(1, math.min(want, fit))", "        return want", "Core/Core.lua" },
+    { "never below 100%", "        return math.max(1, math.min(want, fit))", "        return math.min(want, fit)",
+      "Core/Core.lua" },
+    { "a window that grows", '        f:HookScript("OnSizeChanged", Rescale)', "", "Core/Core.lua" },
+    { "hung from another", "(onto == nil or onto == UIParent)", "true", "Core/Core.lua" },
+    { "only what is offered", "            if p == pct then offered = true end", "            offered = true",
+      "Core/Core.lua" },
+})
+
+test("settings: Window size under Theme, 80% to 150%, and a pick redraws the windows", function()
+    onScreen(1365, 768, function()
+        local GK, chapters, Find = bootSettings()
+        local cell, ch = Find("windowScale")
+        eq(ch.name, "Appearance")
+        local labels = {}
+        for _, r in ipairs(ch.rows) do labels[#labels + 1] = r.label or "-" end
+        eq(labels[1] .. ", " .. labels[2], "Theme, Window size", "under Theme")
+        local words = {}
+        for _, o in ipairs(cell.choices()) do words[#words + 1] = o[2] end
+        eq(table.concat(words, " "), "80% 90% 100% 110% 120% 130% 140% 150%")
+        eq(cell.text(), "100%", "as installed")
+        local ledger = ScaledWindow(792, 544)
+        GK.ScaleWindow(ledger, "window")
+        cell.set(130)
+        eq(GK.db.windowScale, 130)
+        near(ledger.scale, 1.3, "the ledger redrawn at it")
+        eq(cell.text(), "130%")
+        GK.db.windowScale = 1000
+        eq(cell.text(), "100%", "a size not offered reads as what is drawn")
+    end)
+end)
+
+-- ---------------------------------------------------------------------------
+-- The War Map's record (Core/WarRecord.lua): where each new fight was
+-- ---------------------------------------------------------------------------
+--- A client standing at map m, x, y (0..1); m nil is indoors, where the game gives no position.
+local function standAt(LIB, m, x, y)
+    LIB.MyPosition = function()
+        if not m then return nil end
+        return m, x, y
+    end
+end
+
+controlled("war map: a kill and an assist keep the spot you stood on; indoors a fight keeps none", function()
+    local GK, LIB = boot()
+    standAt(LIB, 1434, 0.4123, 0.6)
+    GK.AddLog({ k = "K", t = time(), n = GANK, c = "ROGUE", l = 60, z = "Stranglethorn Vale" })
+    local f = GK.WarStore().f
+    eq(#f, 1, "one fight kept")
+    eq(f[1].m, 1434, "its map")
+    eq(f[1].x, 412, "x in thousandths")
+    eq(f[1].y, 600, "y in thousandths")
+    eq(f[1].z, "Stranglethorn Vale", "its zone")
+    standAt(LIB, nil)
+    GK.AddLog({ k = "A", t = time(), n = GANK, c = "ROGUE", l = 60, z = "Stranglethorn Vale" })
+    eq(#f, 2, "the assist kept too")
+    eq(f[2].m, nil, "indoors: no spot")
+    eq(f[2].k, "A", "an assist")
+end, {
+    { "the log's hook", "    if GK.WarAdd then GK.WarAdd(e) end", "", "Core/Core.lua" },
+    { "rounded to thousandths", "    return m, math.floor(x * 1000 + 0.5), math.floor(y * 1000 + 0.5)",
+      "    return m, x, y", "Core/WarRecord.lua" },
+})
+
+controlled("war map: a death keeps where you died, not where you stand when the recap comes", function()
+    local GK, LIB = boot()
+    standAt(LIB, 1434, 0.5, 0.5)
+    LIB.fire("PLAYER_DEAD")
+    standAt(LIB, 1434, 0.9, 0.9)          -- released: the ghost at the graveyard
+    GK.AddLog({ k = "D", t = time(), n = GANK, c = "ROGUE", l = 60, z = "Stranglethorn Vale" })
+    local row = GK.WarStore().f[1]
+    eq(row.x, 500, "where you died")
+    -- long after, a death reads no old spot: it keeps none
+    LIB.fire("PLAYER_DEAD")
+    W.advance(60)
+    GK.AddLog({ k = "D", t = time(), n = GANK, c = "ROGUE", l = 60, z = "Stranglethorn Vale" })
+    eq(GK.WarStore().f[2].m, nil, "a minute later: no spot")
+end, {
+    { "the spot at PLAYER_DEAD", '    if e.k == "D" and deathSpot and GetTime() - deathSpot.at <= DEATH_SPOT_FOR then',
+      '    if e.k == "D" and false then', "Core/WarRecord.lua" },
+    { "only for a while", '    if e.k == "D" and deathSpot and GetTime() - deathSpot.at <= DEATH_SPOT_FOR then',
+      '    if e.k == "D" and deathSpot then', "Core/WarRecord.lua" },
+})
+
+controlled("war map: the record starts when it is first read, so older log rows stay older", function()
+    local GK, LIB = boot()
+    standAt(LIB, 1434, 0.5, 0.5)
+    W.advance(100)
+    local since = GK.WarStore().since
+    eq(since, time(), "started now")
+    W.advance(100)
+    GK.AddLog({ k = "K", t = time(), n = GANK, c = "ROGUE", l = 60, z = "Stranglethorn Vale" })
+    eq(GK.WarStore().since, since, "a fight doesn't move it")
+end, {
+    { "kept once set", '    if type(w.since) ~= "number" then w.since = time() end', "    w.since = time()",
+      "Core/WarRecord.lua" },
+})
+
+controlled("war map: zones - won when kills and assists lead, what it takes, the log fills it", function()
+    local GK, LIB = boot()
+    eq(GK.WarOwner(2, 1, 3), "even")
+    eq(GK.WarOwner(2, 2, 3), "mine")
+    eq(GK.WarOwner(0, 1, 2), "theirs")
+    local rows = { { k = "K", z = "Duskwood", t = 1 }, { k = "D", z = "Duskwood", t = 3 }, { k = "A", z = "Duskwood", t = 2 },
+        { k = "D", z = "Westfall", t = 4 }, { k = "K", z = "Nowhere", t = 5 } }
+    local function zoneOf(f) return f.z ~= "Nowhere" and f.z or nil end
+    local zones = GK.WarZones(rows, zoneOf)
+    eq(zones.Duskwood.n, 3, "three fights in Duskwood")
+    eq(zones.Duskwood.own, "mine", "a kill and an assist against a death: won")
+    eq(zones.Duskwood.list[1].t, 3, "the newest first")
+    eq(zones.Westfall.own, "theirs", "only a death: lost")
+    eq(zones.Nowhere, nil, "a fight off the map counts nowhere")
+    eq(GK.WarNeed(zones.Duskwood), 0, "won: nothing to do")
+    eq(GK.WarNeed(zones.Westfall), 2, "one death: two kills or assists to win it")
+    eq(GK.WarNeed(nil), 1, "a zone never fought in: the first wins it")
+    zones = GK.WarZones(rows, zoneOf, function(f) return f.k ~= "A" end)
+    eq(zones.Duskwood.own, "even", "the assist left out: a tie")
+    -- the record starts at the first fight it is given: the log's rows of the same fights don't count twice
+    standAt(LIB, 1434, 0.5, 0.5)
+    GK.AddLog({ k = "K", t = time(), n = GANK, c = "ROGUE", l = 60, z = "Stranglethorn Vale" })
+    W.advance(100)
+    local since = GK.WarStore().since
+    W.advance(100)
+    GK.AddLog({ k = "D", t = time(), n = GANK, c = "ROGUE", l = 60, z = "Duskwood" })
+    local fights = GK.WarFights()
+    local n, old = 0, 0
+    for _, f in ipairs(fights) do
+        n = n + 1
+        if GK.WarOld(f) then old = old + 1 end
+    end
+    assert(since > 0)
+    eq(n, 2, "both from the record, each once: the log's copies are not counted again")
+    eq(old, 0, "the record started at the first fight: nothing older")
+end, {
+    { "a tie is even", "    if k + a > d then return \"mine\" end", "    if k + a >= d then return \"mine\" end",
+      "Core/WarRecord.lua" },
+    { "newest first", "return (p.t or 0) > (q.t or 0)", "return (p.t or 0) < (q.t or 0)", "Core/WarRecord.lua" },
+    { "what it takes", "return math.max(0, t.d - (t.k + t.a) + 1)", "return math.max(0, t.d - (t.k + t.a))",
+      "Core/WarRecord.lua" },
+})
+
+controlled("war map: a log row from before the record counts, once", function()
+    local GK = boot({ char = { log = {
+        { k = "K", t = 100, n = "Grimbold Ashfist-Realm", c = "WARRIOR", l = 60, z = "Duskwood" },
+        { k = "D", t = 200, n = "Grimbold Ashfist-Realm", c = "WARRIOR", l = 60, z = "Duskwood" },
+        { k = "S", t = 300, z = "Duskwood" } } } })
+    local fights = GK.WarFights()
+    eq(#fights, 2, "the kill and the death; not a row of another kind")
+    eq(GK.WarOld(fights[1]), true, "from before the War Map")
+end, {
+    { "older rows read", "and e.t < w.since then", "and e.t < 0 then", "Core/WarRecord.lua" },
+    { "only fights", '(e.k == "K" or e.k == "A" or e.k == "D")', "true", "Core/WarRecord.lua" },
 })
 
 say(("\n%d passed, %d failed"):format(passed, failed))
