@@ -1194,6 +1194,7 @@ end
 -- edge, drawn at 6), and its four glyphs. "jeg liker ikke at knappene er gjennomsiktige med tynne grå linjer" (the owner,
 -- 2026-12-17); the bronze is the mockup's Boksene C, picked the same day.
 local UI_TEX = MEDIA .. "warmap_ui"
+local Help = { TEX = MEDIA .. "warmap_help" }      -- the War Map's help (below); its file: the ? and the number disc
 local SLICE = 6
 local GLYPH = { plus = 0, minus = 1, home = 2, gear = 3 }
 
@@ -2132,9 +2133,15 @@ local function MapButton(glyph, tip, onClick)
     b:SetSize(BUTTON, BUTTON)
     b.pieces = Nine(b)
     b.glyph = b:CreateTexture(nil, "ARTWORK")
-    b.glyph:SetTexture(UI_TEX)
     local i = GLYPH[glyph]
-    b.glyph:SetTexCoord(0.5 + 0.25 * (i % 2), 0.75 + 0.25 * (i % 2), 0.5 * math.floor(i / 2), 0.5 + 0.5 * math.floor(i / 2))
+    if i then
+        b.glyph:SetTexture(UI_TEX)
+        b.glyph:SetTexCoord(0.5 + 0.25 * (i % 2), 0.75 + 0.25 * (i % 2), 0.5 * math.floor(i / 2),
+            0.5 + 0.5 * math.floor(i / 2))
+    else                                            -- the help's question mark, in a file of its own
+        b.glyph:SetTexture(Help.TEX)
+        b.glyph:SetTexCoord(0, 0.5, 0, 1)
+    end
     b.glyph:SetSize(BUTTON_GLYPH, BUTTON_GLYPH)
     b.glyph:SetPoint("CENTER")
     b.hl = b:CreateTexture(nil, "HIGHLIGHT")
@@ -2181,6 +2188,194 @@ local function MapMenu(owner)
     end)
 end
 
+-- ---------------------------------------------------------------------------
+-- Help: what the War Map is, the first time it opens and from the ? button. C of three: a card that says what it is,
+-- three numbered lines, and the same numbers on the window ("first time opening war map burde ha en popup som
+-- forklarer hva det er osv. og så er det en knapp ved zoom og settings osv som er en "help" som kan åpne informasjonen
+-- igjen", then "bygg C, men pass på språket", the owner, 2026-12-18; art/lab/pvpmap/helppage.html).
+-- ---------------------------------------------------------------------------
+-- One table, not a local each: this file is at Lua 5.1's 200 locals. Help.TEX is set beside UI_TEX, for MapButton.
+Help.W, Help.PAD, Help.DISC = 470, 18, 22       -- the card's width and margin, a number's disc
+
+--- The card's words: its title and first line, a lead and its line for each number, and the line at its foot. Public
+--- is named only where its tab is there.
+function Help.Words()
+    local pub = PublicShown()
+    return "War Map",
+        "Azeroth fills in as you fight. Every kill, assist and death counts in the zone where it happened. Click a zone to "
+            .. "see its fights.",
+        {
+            { pub and "Mine, Guild and Public" or "Mine and Guild",
+              pub and "Switch between your own zones, your guild's and your whole faction's."
+                  or "Switch between your own zones and your guild's." },
+            { "Holding a zone",
+              "In Mine, you win a zone when your kills and assists there beat your deaths. "
+                  .. (pub and "In Guild and Public, whoever has the most kills and assists there holds it."
+                      or "In Guild, the guildmate with the most kills and assists there holds it.") },
+            { "Buttons", "Zoom in and out, show all of Azeroth, open Map settings, or open this help again." },
+        },
+        "This month starts over on the 1st. All time keeps every fight."
+end
+
+--- A gold disc with a number on it, on the help's own frame.
+function Help.Disc(parent, n)
+    local d = parent:CreateTexture(nil, "OVERLAY", nil, 1)
+    d:SetTexture(Help.TEX)
+    d:SetTexCoord(0.5, 1, 0, 1)
+    d:SetSize(Help.DISC, Help.DISC)
+    d.num = parent:CreateFontString(nil, "OVERLAY")
+    d.num:SetDrawLayer("OVERLAY", 2)                 -- over its disc (a font string takes no sublevel when made)
+    d.num:SetFont(TEXT_FONT, 13, "")
+    d.num:SetTextColor(0.16, 0.09, 0, 1)
+    d.num:SetPoint("CENTER", d, "CENTER", 0, 0)
+    d.num:SetText(n)
+    return d
+end
+
+--- The card in the skin: the plain parchment, or the frame's own bronze panel in Classic.
+function Help.Skin()
+    local bg = Help.frame.card.bg
+    if GK.Classic() then
+        bg:SetAtlas("heavybronze-frame-background")
+        bg:SetVertexColor(1, 1, 1)
+    else
+        bg:SetTexture(MEDIA .. "sheet_single")
+        bg:SetTexCoord(0, 1, 0, 1)
+        if GK.Tone then GK.Tone(bg) end
+    end
+end
+
+function Help.Build()
+    local win = body:GetParent()
+    -- over the map and the page, darkening both; a click on the dark closes it, and the wheel zooms nothing under it
+    local h = CreateFrame("Frame", "GrudgekeeperWarMapHelp", win)
+    h:SetPoint("TOPLEFT", map, "TOPLEFT")
+    h:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, -OUT_FOOT)
+    h:EnableMouse(true)
+    h:EnableMouseWheel(true)
+    h:SetScript("OnMouseWheel", function() end)
+    h:SetScript("OnMouseDown", function(self) self:Hide() end)
+    h.dim = h:CreateTexture(nil, "BACKGROUND")
+    h.dim:SetAllPoints()
+    h.dim:SetColorTexture(0.04, 0.02, 0.01, 0.55)
+    local card = CreateFrame("Frame", nil, h, "BackdropTemplate")
+    card:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 16,
+        insets = { left = 4, right = 4, top = 4, bottom = 4 } })
+    card:SetWidth(Help.W)
+    card:SetPoint("CENTER", map, "CENTER", 0, 0)
+    card:EnableMouse(true)                          -- a click on the card keeps it
+    card.bg = card:CreateTexture(nil, "BACKGROUND", nil, -8)
+    card.bg:SetPoint("TOPLEFT", 4, -4)
+    card.bg:SetPoint("BOTTOMRIGHT", -4, 4)
+    card.title = card:CreateFontString(nil, "OVERLAY")
+    card.title:SetJustifyH("LEFT")
+    card.intro = card:CreateFontString(nil, "OVERLAY")
+    card.intro:SetJustifyH("LEFT")
+    card.intro:SetWidth(Help.W - 2 * Help.PAD)
+    card.rows = {}
+    for i = 1, 3 do
+        local r = {}
+        r.rule = card:CreateTexture(nil, "ARTWORK")
+        r.rule:SetHeight(1)
+        r.disc = Help.Disc(card, i)
+        r.lead = card:CreateFontString(nil, "OVERLAY")
+        r.lead:SetJustifyH("LEFT")
+        r.text = card:CreateFontString(nil, "OVERLAY")
+        r.text:SetJustifyH("LEFT")
+        r.text:SetWidth(Help.W - 2 * Help.PAD - Help.DISC - 10)
+        card.rows[i] = r
+    end
+    card.foot = card:CreateFontString(nil, "OVERLAY")
+    card.foot:SetJustifyH("LEFT")
+    card.close = GK.FrameButton(card, "Close", 96, function() h:Hide() end)
+    card.close:SetPoint("BOTTOMRIGHT", -14, 12)
+    h.card = card
+    -- the same numbers on the window: by Mine | Guild | Public, by the score's box, by the buttons
+    h.nums = { Help.Disc(h, 1), Help.Disc(h, 2), Help.Disc(h, 3) }
+    -- the ? button stays lit over the dark, ringed in gold, so the help's way back is seen
+    h.ring = CreateFrame("Frame", nil, h, "BackdropTemplate")
+    h.ring:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 })
+    h.ring:SetBackdropBorderColor(1, 0.82, 0, 1)
+    h:SetScript("OnHide", function(self)
+        local b = map.buttons.help
+        if self.level then b:SetFrameLevel(self.level) end
+        self.level = nil
+    end)
+    h:Hide()
+    if LIB.RegisterPopup then LIB.RegisterPopup(h) else tinsert(UISpecialFrames, "GrudgekeeperWarMapHelp") end
+    body:HookScript("OnHide", function() h:Hide() end)
+    Help.frame = h
+    GK.OnLook(function() if Help.frame:IsShown() then Help.Skin() end end)
+end
+
+--- Write the card's words and lay it out, and set the window's numbers where their things are.
+function Help.Fill()
+    local card = Help.frame.card
+    local title, intro, rows, foot = Help.Words()
+    Help.Skin()
+    GK.Ink(card.title, GK.INK, TITLE_FONT, 24)
+    card.title:SetText(title)
+    card.title:ClearAllPoints()
+    card.title:SetPoint("TOPLEFT", Help.PAD, -16)
+    local y = 16 + (card.title:GetStringHeight() or 24) + 4
+    GK.Ink(card.intro, GK.FADED, TEXT_FONT, 13)
+    card.intro:SetText(intro)
+    card.intro:ClearAllPoints()
+    card.intro:SetPoint("TOPLEFT", Help.PAD, -y)
+    y = y + (card.intro:GetStringHeight() or 13) + 10
+    for i, r in ipairs(card.rows) do
+        GK.Paint(r.rule, "rule")
+        r.rule:ClearAllPoints()
+        r.rule:SetPoint("TOPLEFT", Help.PAD, -y)
+        r.rule:SetWidth(Help.W - 2 * Help.PAD)
+        y = y + 8
+        r.disc:ClearAllPoints()
+        r.disc:SetPoint("TOPLEFT", Help.PAD, -y)
+        GK.Ink(r.lead, GK.BLOOD, TEXT_FONT, 13)
+        r.lead:SetText(rows[i][1])
+        r.lead:ClearAllPoints()
+        r.lead:SetPoint("TOPLEFT", Help.PAD + Help.DISC + 10, -y)
+        GK.Ink(r.text, GK.INK, TEXT_FONT, 12)
+        r.text:SetText(rows[i][2])
+        r.text:ClearAllPoints()
+        r.text:SetPoint("TOPLEFT", r.lead, "BOTTOMLEFT", 0, -2)
+        y = y + math.max(Help.DISC, (r.lead:GetStringHeight() or 13) + 2 + (r.text:GetStringHeight() or 12)) + 8
+    end
+    GK.Ink(card.foot, GK.FADED, TEXT_FONT, 11)
+    card.foot:SetText(foot)
+    card.foot:ClearAllPoints()
+    card.foot:SetPoint("BOTTOMLEFT", Help.PAD, 18)
+    card:SetHeight(y + 8 + 22 + 12)
+    -- the window's numbers
+    local B, n = map.buttons, Help.frame.nums
+    n[1]:ClearAllPoints()
+    n[1]:SetPoint("RIGHT", page.seg, "LEFT", 8, 0)
+    local box = page.gscore:IsShown() and page.gscore or page.score
+    n[2]:ClearAllPoints()
+    n[2]:SetPoint("RIGHT", box, "LEFT", 8, 0)
+    n[3]:ClearAllPoints()
+    n[3]:SetPoint("RIGHT", B.zoomIn, "LEFT", -3, 0)
+    Help.frame.ring:ClearAllPoints()
+    Help.frame.ring:SetPoint("TOPLEFT", B.help, "TOPLEFT", -3, 3)
+    Help.frame.ring:SetPoint("BOTTOMRIGHT", B.help, "BOTTOMRIGHT", 3, -3)
+end
+
+--- Show the help over the War Map (the first time it opens, and from the ? button). It is seen from then on.
+function Help.Show()
+    if not Help.frame then Help.Build() end
+    Help.Fill()
+    Help.frame:Show()
+    Help.frame:SetFrameLevel(map:GetFrameLevel() + 10)
+    local b = map.buttons.help
+    Help.frame.level = Help.frame.level or b:GetFrameLevel()
+    b:SetFrameLevel(Help.frame:GetFrameLevel() + 3)
+    GK.db.warHelpSeen = true
+end
+
+function Help.Toggle()
+    if Help.frame and Help.frame:IsShown() then Help.frame:Hide() else Help.Show() end
+end
+
 local function BuildButtons()
     local B = {}
     B.zoomIn = MapButton("plus", { "Zoom in", "The mouse wheel zooms too." }, function() ZoomAt(W / 2, H / 2, 1.5) end)
@@ -2195,8 +2390,9 @@ local function BuildButtons()
         end
     end)
     B.gear = MapButton("gear", { "Map settings", "Pick the zones' art and the background." }, MapMenu)
+    B.help = MapButton("help", { "Help", "Explains what the War Map shows and how it works." }, Help.Toggle)
     local prev
-    for _, b in ipairs({ B.zoomIn, B.zoomOut, B.home, B.gear }) do
+    for _, b in ipairs({ B.zoomIn, B.zoomOut, B.home, B.gear, B.help }) do
         if prev then b:SetPoint("TOP", prev, "BOTTOM", 0, -BUTTON_GAP)
         else b:SetPoint("TOPRIGHT", map, "TOPRIGHT", -9, -(OUT_TOP + 4)) end
         prev = b
@@ -2358,7 +2554,7 @@ local function Build(frame)
     BuildPage()
     -- what tools/smoke_grudgekeeper.py reads: the frames, the zones, the zone's own map that is up and its marks
     GK.warMapFrames = { map = map, page = page, cells = HEX, sheet = function() return sheet end, marks = marks,
-        regions = regionLines, banners = banners }
+        regions = regionLines, banners = banners, help = function() return Help.frame end }
 end
 
 -- the tab, beside News (before You, which starts the friendly side)
@@ -2369,6 +2565,7 @@ GK.AddLedgerPage({
     body = function(frame)
         if not body then Build(frame) end
         Again()
+        if not GK.db.warHelpSeen then Help.Show() end      -- the first time: what the War Map is
     end,
 })
 
