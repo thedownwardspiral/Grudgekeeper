@@ -1,6 +1,7 @@
 -- Grudgekeeper - the War Map: a tab of the ledger, beside News. Kalimdor and the Eastern Kingdoms are the game's own map
--- laid on small hexagons, and every zone is the cells it covers there, one painted piece (Core/WarHexData.lua and the
--- warmap_* atlases, made from the mockup's layout I, the owner's pick of 2026-12-17). A zone is won, even or lost by
+-- laid on small hexagons, and every zone is the cells it covers there, one piece (Core/WarHexData.lua and the warmap_*
+-- atlases, made from the mockup's layout I, the owner's pick of 2026-12-17) showing its own map, its picture or our
+-- painting of it (Core/WarZonePics.lua, the gear's Zone art). A zone is won, even or lost by
 -- your own kills and assists against your deaths there (Core/WarRecord.lua). The log fills it from day one: a fight
 -- from before the War Map kept its zone, and a whole zone needs nothing more.
 -- On the left the honeycomb: the wheel zooms, a drag moves it, a click opens a zone, a right-click goes back. A zone
@@ -525,6 +526,144 @@ local function PlaceBg(k, cx, cy)
     map.bg:Show()
 end
 
+-- ---------------------------------------------------------------------------
+-- The zones' art (the owner, 2026-12-18: "legg inn alle, mulighet for å bytte, være ærlige med at malerier er ai
+-- generert. starte med sonekart kanskje?"): Zone maps, each zone's own map from the game, from the start; Zone pictures,
+-- the game's picture of it from Chromie Time's zone picker; or our paintings, named as AI-generated in the gear's menu.
+-- The game's art is drawn by the client from its own files (Core/WarZonePics.lua), cut to the zone's cells by a mask
+-- of Media/warmap_fill, and laid as the mockup lays it (art/lab/pvpmap/tools/blz_hexart.py): the zone's own ground on
+-- its map, or the picture, covers its cells' box, and the rest of the zone's box reaches out from there. A zone the
+-- game has nothing for takes the next: no picture, its map; no map, the painting.
+-- ---------------------------------------------------------------------------
+local ZONE_ARTS = { { "map", "Zone maps" }, { "pictures", "Zone pictures" }, { "paint", "Paintings (AI-generated)" } }
+local HIDE_ABOVE = 0.8                           -- a picture's top is mostly sky: of what the cells can't show, the share cut above
+local PIC_W, PIC_H = 256, 128                    -- a zone's picture, answer-warboard-classic-<Zone>
+local TILE = 256
+
+local function ArtPick() return GK.db and GK.db.warMapArt or "map" end
+
+local function Pow2(p)
+    local f = 16
+    while f < p do f = f * 2 end
+    return f
+end
+
+--- A zone's own map as the game draws it: its first layer's size, and the base map's squares and over them every piece
+--- of it (Core/WarZoneArt.lua), each { file, x, y, w, h, u, v, sub }: its place and size on the map, cut at the map's
+--- edge, how much of its file that is, and 0 for the base, 1 for a piece. Nothing where the game has no map for it.
+local function MapSquares(id)
+    local ok, layers = pcall(C_Map.GetMapArtLayers, id)
+    local L = ok and type(layers) == "table" and layers[1]
+    local ok2, files = pcall(C_Map.GetMapArtLayerTextures, id, 1)
+    if not (type(L) == "table" and (L.layerWidth or 0) > 0 and (L.layerHeight or 0) > 0 and (L.tileWidth or 0) > 0
+        and (L.tileHeight or 0) > 0 and ok2 and type(files) == "table" and #files > 0) then
+        return nil
+    end
+    local lw, lh, out = L.layerWidth, L.layerHeight, {}
+    local function Add(file, x, y, w, h, u, v, sub)
+        local cw, ch = math.min(w, lw - x), math.min(h, lh - y)
+        if cw > 0 and ch > 0 then out[#out + 1] = { file, x, y, cw, ch, u * cw / w, v * ch / h, sub } end
+    end
+    local tw, th = L.tileWidth, L.tileHeight
+    local cols = math.ceil(lw / tw)
+    for i, file in ipairs(files) do Add(file, ((i - 1) % cols) * tw, math.floor((i - 1) / cols) * th, tw, th, 1, 1, 0) end
+    -- every piece, as Blizzard's MapExplorationPinMixin lays one: squares of 256, the last of a row or column as wide
+    -- as what is left, in a file of the next power of two
+    for _, p in ipairs(GK.WarZoneArt and GK.WarZoneArt[id] or {}) do
+        local x, y, w, h = p[1], p[2], p[3], p[4]
+        local nw, nh = math.ceil(w / TILE), math.ceil(h / TILE)
+        for j = 1, nh do
+            local ph = j < nh and TILE or h - TILE * (nh - 1)
+            local fh = j < nh and TILE or Pow2(ph)
+            for k = 1, nw do
+                local pw = k < nw and TILE or w - TILE * (nw - 1)
+                local fw = k < nw and TILE or Pow2(pw)
+                local file = p[4 + (j - 1) * nw + k]
+                if file then Add(file, x + TILE * (k - 1), y + TILE * (j - 1), pw, ph, pw / fw, ph / fh, 1) end
+            end
+        end
+    end
+    return lw, lh, out
+end
+
+--- The zone's box (c.box) on an image whose part F (x, y, w, h in its pixels) is to cover the zone's cells (c.cb): its
+--- edges in the image's pixels, x0, y0, x1, y1. F is centred on the cells; `above` of what they can't show of it goes
+--- above them (the middle when nil).
+local function BoxOn(c, F, above)
+    local cb, b = c.cb, c.box
+    local s = math.max(cb[3] / F[3], cb[4] / F[4])  -- the layout's units to a pixel of the image
+    local x0 = F[1] + (F[3] - cb[3] / s) / 2
+    local y0 = F[2] + (F[4] - cb[4] / s) * (above or 0.5)
+    return x0 - (cb[1] - b[1]) / s, y0 - (cb[2] - b[2]) / s, x0 + (b[1] + b[3] - cb[1]) / s, y0 + (b[2] + b[4] - cb[2]) / s
+end
+
+--- Piece n of a zone's game art: the part of its file (u0 to u1, v0 to v1), where it lies on the zone's box (in parts
+--- of the box), and its sublevel.
+local function Piece(c, n, file, u0, u1, v0, v1, fx, fy, fw, fh, sub)
+    local g = c.g
+    local p = g.pieces[n]
+    if not p then
+        p = { t = map.hex:CreateTexture(nil, "ARTWORK") }
+        p.t:AddMaskTexture(g.mask)
+        g.pieces[n] = p
+    end
+    p.t:SetDrawLayer("ARTWORK", sub)
+    p.t:SetTexture(file, nil, nil, "TRILINEAR")
+    p.t:SetTexCoord(u0, u1, v0, v1)
+    p.fx, p.fy, p.fw, p.fh, p.on = fx, fy, fw, fh, true
+end
+
+--- Lays the zone's game art for the pick, "map" or "pictures": true where the game had some for it.
+local function BuildGameArt(c, pick)
+    local g = c.g
+    if not g then
+        g = { pieces = {} }
+        g.mask = map.hex:CreateMaskTexture()
+        g.mask:SetTexture(MEDIA .. "warmap_fill", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        Coords(g.mask, c)
+        -- the ground over the art where it is faded, as the painting is: one see-through piece over another would show
+        g.fade = Tex(c, "warmap_fill", "ARTWORK", 1)
+        c.g = g
+    end
+    for _, p in ipairs(g.pieces) do p.on = false end
+    local Z = GK.WarZonePics and GK.WarZonePics[c.id]
+    if not Z then return false end
+    if pick == "pictures" and Z[1] then
+        local x0, y0, x1, y1 = BoxOn(c, { 0, 0, PIC_W, PIC_H }, HIDE_ABOVE)
+        local cx0, cy0, cx1, cy1 = math.max(x0, 0), math.max(y0, 0), math.min(x1, PIC_W), math.min(y1, PIC_H)
+        local w, h = x1 - x0, y1 - y0
+        Piece(c, 1, Z[1], cx0 / PIC_W, cx1 / PIC_W, cy0 / PIC_H, cy1 / PIC_H,
+            (cx0 - x0) / w, (cy0 - y0) / h, (cx1 - cx0) / w, (cy1 - cy0) / h, -1)
+        return true
+    end
+    local lw, _, list = MapSquares(c.id)
+    if not lw then return false end
+    local x0, y0, x1, y1 = BoxOn(c, { Z[2], Z[3], Z[4], Z[5] })
+    local w, h, n = x1 - x0, y1 - y0, 0
+    for _, q in ipairs(list) do
+        local qx, qy, qw, qh = q[2], q[3], q[4], q[5]
+        local ix0, iy0, ix1, iy1 = math.max(qx, x0), math.max(qy, y0), math.min(qx + qw, x1), math.min(qy + qh, y1)
+        if ix1 > ix0 and iy1 > iy0 then
+            n = n + 1
+            Piece(c, n, q[1], (ix0 - qx) / qw * q[6], (ix1 - qx) / qw * q[6], (iy0 - qy) / qh * q[7], (iy1 - qy) / qh * q[7],
+                (ix0 - x0) / w, (iy0 - y0) / h, (ix1 - ix0) / w, (iy1 - iy0) / h, q[8] - 1)
+        end
+    end
+    return n > 0
+end
+
+--- The zone's art now: "map" or "pictures" where the game had some for the pick, nil for the painting. Laid again only
+--- when the pick changes.
+local function GameArt(c)
+    local pick = ArtPick()
+    if pick == "paint" then pick = nil end
+    if c.gpick ~= pick then
+        c.gpick = pick
+        c.gok = pick ~= nil and BuildGameArt(c, pick)
+    end
+    return c.gok and pick or nil
+end
+
 --- Lay every cell and the coast where the camera has them, in the look they have now.
 local function DrawHex()
     local P, r = Skin(), GK.WarHex.r * cam.k
@@ -560,13 +699,36 @@ local function DrawHex()
         c.shadow:SetAlpha(here and 0.6 or 0.42)
         Place(c.ground, bx, by, bw, bh)
         c.ground:SetVertexColor(gr, gg, gb, 1)
+        local art = GameArt(c)
         Place(c.grey, bx, by, bw, bh)
         if L.red then c.grey:SetVertexColor(1, 0.6, 0.55) else c.grey:SetVertexColor(1, 0.93, 0.8) end
         c.grey:SetAlpha(L.grey)
-        c.grey:SetShown(L.grey > 0)
+        c.grey:SetShown(L.grey > 0 and not art)
         Place(c.col, bx, by, bw, bh)
         c.col:SetAlpha(L.col)
-        c.col:SetShown(L.col > 0)
+        c.col:SetShown(L.col > 0 and not art)
+        -- the game's art: one look where the painting has two, its grey and its colour, so as grey as the painting
+        -- would be and faded into the ground as far
+        if c.g then
+            local a = math.max(L.grey, L.col)
+            local on = art ~= nil and a > 0
+            local d = on and 1 - L.col / a or 0
+            local pg, pb = L.red and 0.6 or 0.93, L.red and 0.55 or 0.8
+            if on then Place(c.g.mask, bx, by, bw, bh) end
+            for _, p in ipairs(c.g.pieces) do
+                if on and p.on then
+                    Place(p.t, bx + p.fx * bw, by + p.fy * bh, p.fw * bw, p.fh * bh)
+                    p.t:SetDesaturation(d)
+                    p.t:SetVertexColor(1, 1 + (pg - 1) * d, 1 + (pb - 1) * d)
+                    p.t:Show()
+                else
+                    p.t:Hide()
+                end
+            end
+            Place(c.g.fade, bx, by, bw, bh)
+            c.g.fade:SetVertexColor(gr, gg, gb, 1 - a)
+            c.g.fade:SetShown(on and a < 1)
+        end
         Place(c.veil, bx, by, bw, bh)
         c.veil:SetVertexColor(vr, vg, vb, L.veil)
         c.veil:SetShown(L.veil > 0)
@@ -648,70 +810,30 @@ end
 -- mark where each fight was (the mockup's dot), landing one by one as the zone opens (its landing: a flash, a ring
 -- running out and a gold one behind it).
 -- ---------------------------------------------------------------------------
-local TILE = 256
 local tiles = {}                                 -- the map's textures, used again from zone to zone
 local marks = {}                                 -- [i] = mark i's textures: its stud, and the flash and rings it lands with
 local spotOf = setmetatable({}, { __mode = "k" }) -- [fight] = its place on the open zone's map, or false for none
 local rectOf = {}                                -- ["map:zone"] = where a map under a zone lies on it, or false
 local entry                                      -- { t0 } while the open zone's fights are landing
 
-local function Pow2(p)
-    local f = 16
-    while f < p do f = f * 2 end
-    return f
-end
-
---- One square of the zone's map, cut at the map's edge: file, its place and size on the map, and how much of its file
---- that is (u, v). Returns how many squares are up.
-local function Square(n, file, x, y, w, h, u, v, sub)
-    local cw, ch = math.min(w, sheet.lw - x), math.min(h, sheet.lh - y)
-    if cw <= 0 or ch <= 0 then return n end
-    n = n + 1
-    local t = tiles[n]
-    if not t then
-        t = map.zone:CreateTexture(nil, "ARTWORK")
-        tiles[n] = t
-    end
-    t:SetDrawLayer("ARTWORK", sub)
-    t:SetTexture(file, nil, nil, "TRILINEAR")
-    t:SetTexCoord(0, u * cw / w, 0, v * ch / h)
-    t:Show()
-    sheet.squares[n] = { t = t, x = x, y = y, w = cw, h = ch }
-    return n
-end
-
 --- Put zone id's own map up, or return false where the game has none for it (the zone then opens on the honeycomb).
 local function Sheet(id)
-    local ok, layers = pcall(C_Map.GetMapArtLayers, id)
-    local L = ok and type(layers) == "table" and layers[1]
-    local ok2, files = pcall(C_Map.GetMapArtLayerTextures, id, 1)
-    if not (type(L) == "table" and (L.layerWidth or 0) > 0 and (L.layerHeight or 0) > 0 and (L.tileWidth or 0) > 0
-        and (L.tileHeight or 0) > 0 and ok2 and type(files) == "table" and #files > 0) then
-        return false
-    end
-    sheet = { id = id, lw = L.layerWidth, lh = L.layerHeight, squares = {}, marks = {} }
-    local n, tw, th = 0, L.tileWidth, L.tileHeight
-    local cols = math.ceil(sheet.lw / tw)
-    for i, file in ipairs(files) do
-        n = Square(n, file, ((i - 1) % cols) * tw, math.floor((i - 1) / cols) * th, tw, th, 1, 1, 0)
-    end
-    -- every piece, as Blizzard's MapExplorationPinMixin lays one: squares of 256, the last of a row or column as wide
-    -- as what is left, in a file of the next power of two
-    for _, p in ipairs(GK.WarZoneArt and GK.WarZoneArt[id] or {}) do
-        local x, y, w, h = p[1], p[2], p[3], p[4]
-        local nw, nh = math.ceil(w / TILE), math.ceil(h / TILE)
-        for j = 1, nh do
-            local ph = j < nh and TILE or h - TILE * (nh - 1)
-            local fh = j < nh and TILE or Pow2(ph)
-            for k = 1, nw do
-                local pw = k < nw and TILE or w - TILE * (nw - 1)
-                local fw = k < nw and TILE or Pow2(pw)
-                local file = p[4 + (j - 1) * nw + k]
-                if file then n = Square(n, file, x + TILE * (k - 1), y + TILE * (j - 1), pw, ph, pw / fw, ph / fh, 1) end
-            end
+    local lw, lh, list = MapSquares(id)
+    if not lw then return false end
+    sheet = { id = id, lw = lw, lh = lh, squares = {}, marks = {} }
+    for n, q in ipairs(list) do
+        local t = tiles[n]
+        if not t then
+            t = map.zone:CreateTexture(nil, "ARTWORK")
+            tiles[n] = t
         end
+        t:SetDrawLayer("ARTWORK", q[8])
+        t:SetTexture(q[1], nil, nil, "TRILINEAR")
+        t:SetTexCoord(0, q[6], 0, q[7])
+        t:Show()
+        sheet.squares[n] = { t = t, x = q[2], y = q[3], w = q[4], h = q[5] }
     end
-    for i = n + 1, #tiles do tiles[i]:Hide() end
+    for i = #list + 1, #tiles do tiles[i]:Hide() end
     -- its camera: the whole map in the box
     zcam.b = { 0, 0, sheet.lw, sheet.lh }
     zcam.k0 = math.min(W / sheet.lw, H / sheet.lh) * ZONE_FIT
@@ -1901,10 +2023,19 @@ local function MapButton(glyph, tip, onClick)
     return b
 end
 
---- The background's menu: the game's own, a radio row each, that shuts when one is picked.
-local function BackgroundMenu(owner)
+--- The map's menu: the zones' art and the background, the game's own menu, a radio row each, that shuts when one is
+--- picked.
+local function MapMenu(owner)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
     MenuUtil.CreateContextMenu(owner, function(_, root)
+        root:CreateTitle("Zone art")
+        for _, m in ipairs(ZONE_ARTS) do
+            root:CreateRadio(m[2], function() return ArtPick() == m[1] end, function()
+                GK.db.warMapArt = m[1] ~= "map" and m[1] or nil
+                Draw()
+            end)
+        end
+        root:CreateDivider()
         root:CreateTitle("Background")
         for _, m in ipairs(MAP_BGS) do
             root:CreateRadio(m[2], function() return (GK.db.warMapBg or "auto") == m[1] end, function()
@@ -1928,7 +2059,7 @@ local function BuildButtons()
             Draw()
         end
     end)
-    B.gear = MapButton("gear", { "Background", "Pick the sea chart or the war table under the map." }, BackgroundMenu)
+    B.gear = MapButton("gear", { "Map settings", "Pick the zones' art and the background." }, MapMenu)
     local prev
     for _, b in ipairs({ B.zoomIn, B.zoomOut, B.home, B.gear }) do
         if prev then b:SetPoint("TOP", prev, "BOTTOM", 0, -BUTTON_GAP)
@@ -1946,6 +2077,13 @@ local function Build(frame)
         local c = { id = z[1], name = z[2], cont = z[3], x = z[4], y = z[5], nr = z[6], box = { z[7], z[8], z[9], z[10] },
             atlas = { z[11], z[12], z[13], z[14] }, cells = z[15], w1 = z[16] or 0, x2 = z[17] or z[4],
             y2 = z[18] or z[5], w2 = z[19] or 0, nameless = z[20] }
+        -- its cells' box, which the game's art covers (BoxOn)
+        local r, x0, y0, x1, y1 = GK.WarHex.r, math.huge, math.huge, -math.huge, -math.huge
+        for i = 1, #c.cells, 2 do
+            x0, y0 = math.min(x0, c.cells[i] - r), math.min(y0, c.cells[i + 1] - r * S3 / 2)
+            x1, y1 = math.max(x1, c.cells[i] + r), math.max(y1, c.cells[i + 1] + r * S3 / 2)
+        end
+        c.cb = { x0, y0, x1 - x0, y1 - y0 }
         local info = MapInfo(c.id)
         c.shown = info and info.name or c.name           -- in the game's own language
         c.two = TwoLines(c.shown)

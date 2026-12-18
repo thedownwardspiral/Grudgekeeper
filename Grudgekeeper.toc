@@ -39,6 +39,7 @@ Core\WarRecord.lua
 Core\PublicWar.lua
 Core\WarHexData.lua
 Core\WarZoneArt.lua
+Core\WarZonePics.lua
 UI\Letters.lua
 UI\Notice.lua
 Effects\Effects.lua
