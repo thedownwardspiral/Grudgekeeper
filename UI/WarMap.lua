@@ -680,8 +680,9 @@ end
 -- time the War Map opens in a session the whole honeycomb stands empty, and then each zone that shows something rises
 -- out of the table as a column, one after another in the order its fighting began, and settles. A zone whose art is
 -- not in yet waits, bare, so none comes in a piece at a time: its art lies under its own ground meanwhile, drawn where
--- nobody sees it. The very first time the help's card stands alone, no map behind it, and the zones rise as it closes
--- ("første gang man åpner war map, ser help og ikke noe kart, lukker help og kartet fylles inn", the same day).
+-- nobody sees it. The very first time the empty map stands behind the help's card, and the zones rise as it closes
+-- ("vi ser bakgrunn og azeroth kartet helt tomt og så kommer war map inn og legger seg over og så ved close så fylles
+-- kartet", the same day; a map hidden behind the help, the first wish, kept the help waiting for its art).
 -- Every later open is the map whole at once, waiting for nothing ("det skal være enten søyler (første gang etter reload
 -- osv) eller statisk", the owner, the same day, after a second open whose zones came in one by one). A later open
 -- that waited for the zones' art to say it was in kept even a quick close and open back ("Litt forsinket"): in the
@@ -738,13 +739,6 @@ function Rise.Mark(c, onArt)
         c.up = "wait"
         Rise.plan[#Rise.plan + 1] = c
     end
-end
-
---- The map unseen (0.01) or seen (1): its background and its honeycomb together, so neither comes in before the other
---- ("så vises bakgrunnen, og så 1 sekunder etter, så kommer hele kartet inn, det kommer ikke sammen", the owner, 2026-12-18)
-function Rise.Veil(a)
-    map.bg:SetAlpha(a)
-    map.hex:SetAlpha(a)
 end
 
 --- The zones the map opened with, in the order their fighting began, after the empty map has stood a moment.
@@ -969,7 +963,7 @@ local function DrawHex()
     if map.artAt ~= GetTime() then map.artAt, map.artLeft = GetTime(), 100 end
     map.artWait = nil
     LayZones(HEX, true)
-    if Rise.fresh then Rise.Start(GetTime()) end
+    if Rise.fresh and not Rise.hold then Rise.Start(GetTime()) end    -- held: behind the help, they rise as it closes
     Rise.Run()
     local none
     if Ground() then
@@ -2521,14 +2515,11 @@ function Help.Build()
         local b = map.buttons.help
         if self.level then b:SetFrameLevel(self.level) end
         self.level = nil
-        if Rise.held then                            -- the very first time: now the map, and its zones rise (Rise)
-            Rise.held = nil
-            Rise.Veil(1)
-            Rise.Stop()
-            Rise.since = GetTime()
+        if Rise.held then                            -- the very first time: the help shut, and the zones rise (Rise)
+            Rise.held, Rise.hold = nil, nil
+            Rise.Stop()                              -- (their art had all the while the help was up to come in)
             if map:IsVisible() and map.hex:IsShown() then
-                Rise.fresh = true
-                Draw()
+                Draw()                               -- still fresh, no longer held: they rise
             else
                 Rise.played = nil                    -- shut with the window: they rise when it next opens
             end
@@ -2847,18 +2838,14 @@ GK.AddLedgerPage({
     icon = "Interface\\Icons\\INV_Misc_Map_01",
     body = function(frame)
         if not body then Build(frame) end
-        -- once a session the zones rise (Rise). The very first time behind the help's card, as it closes; till then
-        -- the map is all but see-through rather than hidden, so the game may load its art meanwhile (not measured)
-        -- (this runs more than once as the War Map opens). Every later open: the map whole at once
+        -- once a session the zones rise (Rise). The very first time the empty map stands behind the help's card, and
+        -- they rise as it closes (this runs more than once as the War Map opens). Every later open: the map whole at once
         local held
         Rise.since = GetTime()
         if not Rise.played then
-            Rise.played = true
-            if GK.db.warHelpSeen then
-                Rise.fresh = true
-            else
-                held = true
-                Rise.Veil(0.01)
+            Rise.played, Rise.fresh = true, true
+            if not GK.db.warHelpSeen then
+                held, Rise.hold = true, true
             end
         end
         Again()
