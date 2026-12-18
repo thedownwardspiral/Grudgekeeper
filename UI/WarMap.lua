@@ -684,7 +684,8 @@ end
 -- ("første gang man åpner war map, ser help og ikke noe kart, lukker help og kartet fylles inn", the same day).
 -- Every later open is the map whole, or not yet: never zones coming in one by one ("det skal være enten søyler
 -- (første gang etter reload osv) eller statisk", the owner, the same day, after a second open where they did). Should
--- a zone's art not be in, the honeycomb stays unseen till it is (Rise.Cover), no longer than COVER.
+-- a zone's art not be in, the map (its background and honeycomb together) stays unseen till it is (Rise.Cover), no
+-- longer than COVER.
 -- Not measured: whether the game loads a texture nobody can see. IsObjectLoaded is asked, and trusted no longer than CAP.
 -- ---------------------------------------------------------------------------
 local Rise = {
@@ -709,8 +710,8 @@ function Rise.Ready(c, now, cap)
     if c.gpick ~= pick then return false end      -- still to be laid, a few zones a frame (GameArt)
     if not c.gok then return true end
     if now - math.max(c.laidAt or now, Rise.since or 0) >= cap then return true end
-    local m = c.g.mask
-    if m.IsObjectLoaded and not m:IsObjectLoaded() then return false end
+    -- the game's files only: the mask is warmap_fill, the file every zone's ground is drawn with, so it is in once the
+    -- ground shows (and a mask, drawn into others and never itself, may never say it is loaded: not measured)
     for _, p in ipairs(c.g.pieces) do
         if p.on and p.t.IsObjectLoaded and not p.t:IsObjectLoaded() then return false end
     end
@@ -742,6 +743,13 @@ function Rise.Mark(c, onArt)
     if Rise.cover then Rise.need[#Rise.need + 1] = c end
 end
 
+--- The map unseen (0.01) or seen (1): its background and its honeycomb together, so neither comes in before the other
+--- ("så vises bakgrunnen, og så 1 sekunder etter, så kommer hele kartet inn, det kommer ikke sammen", the owner, 2026-12-18)
+function Rise.Veil(a)
+    map.bg:SetAlpha(a)
+    map.hex:SetAlpha(a)
+end
+
 --- A later open: the honeycomb shows once every zone that shows something has its art in, all at once, or once COVER
 --- has passed. Most opens find it all in at their first draw, and show at once.
 function Rise.Cover(now)
@@ -750,7 +758,7 @@ function Rise.Cover(now)
         if not Rise.Ready(c, now, Rise.COVER) then return end
     end
     Rise.cover, Rise.need = nil, {}
-    map.hex:SetAlpha(1)
+    Rise.Veil(1)
 end
 
 --- The zones the map opened with, in the order their fighting began, after the empty map has stood a moment.
@@ -783,7 +791,7 @@ function Rise.Stop()
     map.hex:SetScript("OnUpdate", nil)
     if Rise.cover then                           -- never left unseen: the next draw finds the art as it is
         Rise.cover, Rise.need = nil, {}
-        map.hex:SetAlpha(1)
+        Rise.Veil(1)
     end
 end
 
@@ -2528,7 +2536,7 @@ function Help.Build()
         self.level = nil
         if Rise.held then                            -- the very first time: now the map, and its zones rise (Rise)
             Rise.held = nil
-            map.hex:SetAlpha(1)
+            Rise.Veil(1)
             Rise.Stop()
             Rise.since = GetTime()
             if map:IsVisible() and map.hex:IsShown() then
@@ -2824,11 +2832,11 @@ GK.AddLedgerPage({
                 Rise.fresh = true
             else
                 held = true
-                map.hex:SetAlpha(0.01)
+                Rise.Veil(0.01)
             end
         elseif shut then
             Rise.cover = true                            -- a later open: whole, or unseen till it can be (Rise.Cover)
-            map.hex:SetAlpha(0.01)
+            Rise.Veil(0.01)
         end
         Again()
         if not GK.db.warHelpSeen then Help.Show() end      -- the first time: what the War Map is
