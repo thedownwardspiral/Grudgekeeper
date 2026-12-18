@@ -2409,6 +2409,11 @@ end
 -- ---------------------------------------------------------------------------
 -- One table, not a local each: this file is at Lua 5.1's 200 locals. Help.TEX is set beside UI_TEX, for MapButton.
 Help.W, Help.PAD, Help.DISC = 470, 18, 22       -- the card's width and margin, a number's disc
+-- The first time a session the help comes in as one, faded in once its art is in, never a piece at a time: the dark,
+-- then the card, then its words ("først hele framen med dark filter layer over, men ikke noten, så kommer noten men
+-- uten text, så kommer teksten", the owner, 2026-12-18). Not measured: whether the game ever says our art is loaded,
+-- so it waits no longer than WAIT.
+Help.WAIT, Help.FADE = 0.6, 0.2
 
 --- The card's words: its title and first line, a lead and its line for each number, and the line at its foot. Public
 --- is named only where its tab is there.
@@ -2463,7 +2468,7 @@ function Help.Build()
     -- over the map and the page, darkening both; a click on the dark closes it, and the wheel zooms nothing under it
     local h = CreateFrame("Frame", "GrudgekeeperWarMapHelp", win)
     h:SetPoint("TOPLEFT", map, "TOPLEFT")
-    h:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, -OUT_FOOT)
+    h:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, -OUT_FOOT)   -- out to the frame's edge as it shows (Help.Fill)
     h:EnableMouse(true)
     h:EnableMouseWheel(true)
     h:SetScript("OnMouseWheel", function() end)
@@ -2510,6 +2515,9 @@ function Help.Build()
     h.ring:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 })
     h.ring:SetBackdropBorderColor(1, 0.82, 0, 1)
     h:SetScript("OnHide", function(self)
+        self:SetScript("OnUpdate", nil)              -- shut while it fades in: whole when it next shows
+        self:SetAlpha(1)
+        Help.from = nil
         local b = map.buttons.help
         if self.level then b:SetFrameLevel(self.level) end
         self.level = nil
@@ -2530,6 +2538,7 @@ function Help.Build()
     if LIB.RegisterPopup then LIB.RegisterPopup(h) else tinsert(UISpecialFrames, "GrudgekeeperWarMapHelp") end
     body:HookScript("OnHide", function() h:Hide() end)
     Help.frame = h
+    Help.Skin()                                     -- its art asked for now, while the War Map is still being laid
     GK.OnLook(function() if Help.frame:IsShown() then Help.Skin() end end)
 end
 
@@ -2571,6 +2580,11 @@ function Help.Fill()
     card.foot:ClearAllPoints()
     card.foot:SetPoint("BOTTOMLEFT", Help.PAD, 18)
     card:SetHeight(y + 8 + 22 + 12)
+    -- the dark out to the frame's edge on the right, as it starts at the frame's edge on the left (the map's box): the
+    -- page stops short of it ("du kan se at dark overlay ikke fyller alt heller", the owner, 2026-12-18)
+    local wr, br = body:GetParent():GetRight(), body:GetRight()
+    local dx = (type(wr) == "number" and type(br) == "number") and math.max(0, wr - br - OUT_X) or 0
+    Help.frame:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", dx, -OUT_FOOT)
     -- the window's numbers
     local B, n = map.buttons, Help.frame.nums
     n[1]:ClearAllPoints()
@@ -2589,12 +2603,45 @@ end
 function Help.Show()
     if not Help.frame then Help.Build() end
     Help.Fill()
-    Help.frame:Show()
+    local h, first = Help.frame, not Help.shown
+    Help.shown = true
+    h:SetAlpha(first and 0 or 1)                    -- the first time a session: unseen till it is in (Help.Tick)
+    h:Show()
+    if first then
+        Help.since, Help.frames, Help.from = GetTime(), 0, nil
+        h:SetScript("OnUpdate", Help.Tick)
+    end
     Help.frame:SetFrameLevel(map:GetFrameLevel() + 10)
     local b = map.buttons.help
     Help.frame.level = Help.frame.level or b:GetFrameLevel()
     b:SetFrameLevel(Help.frame:GetFrameLevel() + 3)
     GK.db.warHelpSeen = true
+end
+
+--- Whether the card's art is in: its parchment or bronze, and the numbers' disc.
+function Help.Ready()
+    for _, t in ipairs({ Help.frame.card.bg, Help.frame.nums[1] }) do
+        if t and t.IsObjectLoaded and not t:IsObjectLoaded() then return false end
+    end
+    return true
+end
+
+--- A frame at a time while the help comes in: unseen till its art is in and two frames are drawn (or WAIT is up),
+--- then faded in, all of it at once.
+function Help.Tick(self)
+    local now = GetTime()
+    if not Help.from then
+        Help.frames = Help.frames + 1
+        local waited = now - Help.since
+        if waited < Help.WAIT and not (Help.frames >= 2 and waited >= 0.1 and Help.Ready()) then return end
+        Help.from = now
+    end
+    local p = math.min(1, (now - Help.from) / Help.FADE)
+    self:SetAlpha(p)
+    if p >= 1 then
+        self:SetScript("OnUpdate", nil)
+        Help.from = nil
+    end
 end
 
 function Help.Toggle()
@@ -2789,7 +2836,8 @@ local function Build(frame)
     BuildPage()
     -- what tools/smoke_grudgekeeper.py reads: the frames, the zones, the zone's own map that is up and its marks
     GK.warMapFrames = { map = map, page = page, cells = HEX, sheet = function() return sheet end, marks = marks,
-        regions = regionLines, banners = banners, help = function() return Help.frame end, rise = Rise }
+        regions = regionLines, banners = banners, help = function() return Help.frame end, helps = Help,
+        rise = Rise }
 end
 
 -- the tab, beside News (before You, which starts the friendly side)
