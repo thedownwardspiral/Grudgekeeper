@@ -682,18 +682,16 @@ end
 -- not in yet waits, bare, so none comes in a piece at a time: its art lies under its own ground meanwhile, drawn where
 -- nobody sees it. The very first time the help's card stands alone, no map behind it, and the zones rise as it closes
 -- ("første gang man åpner war map, ser help og ikke noe kart, lukker help og kartet fylles inn", the same day).
--- Every later open is the map whole, or not yet: never zones coming in one by one ("det skal være enten søyler
--- (første gang etter reload osv) eller statisk", the owner, the same day, after a second open where they did). Should
--- a zone's art not be in, the map (its background and honeycomb together) stays unseen till it is (Rise.Cover), no
--- longer than COVER.
+-- Every later open is the map whole at once, waiting for nothing ("det skal være enten søyler (første gang etter reload
+-- osv) eller statisk", the owner, the same day, after a second open whose zones came in one by one). A later open
+-- that waited for the zones' art to say it was in kept even a quick close and open back ("Litt forsinket"): in the
+-- game IsObjectLoaded seems never to say yes for these, so every wait ran to its cap (inferred, not measured).
 -- Not measured: whether the game loads a texture nobody can see. IsObjectLoaded is asked, and trusted no longer than CAP.
 -- ---------------------------------------------------------------------------
 local Rise = {
     MS = 0.82,                                   -- a zone's rise, up and down again (the mockup's E)
     LEAD = 0.25,                                 -- the empty map alone, before the first zone rises
     CAP = 1.5,                                   -- the longest a zone waits to rise for its art, from when the map shows
-    COVER = 0.75,                                -- the longest a later open stays unseen for the zones' art
-    need = {},                                   -- a later open: the zones that show something, each to have its art in
     SIDES = 4,                                   -- the column's side: its shape this many times, a step apart
     BARE = { col = 0, grey = 0, veil = 0 },      -- a zone waiting to rise looks as if nobody fought there
     queue = {}, plan = {}, moving = {}, next = 0, gap = 0.06,
@@ -702,14 +700,14 @@ function Rise.Out(p) return 1 - (1 - p) ^ 3 end
 function Rise.Ease(p) return p < 0.5 and 2 * p * p or 1 - (2 - 2 * p) ^ 2 / 2 end
 
 --- Whether zone c's art is in: the painting (our own file), or the game's art laid for the pick and loaded, or laid
---- and shown cap seconds ago, so no zone waits for good. Shown: since this open, as the game may let the art go while
---- the window is shut (not measured: a guess at why a second open had its zones come in one by one).
-function Rise.Ready(c, now, cap)
+--- and shown CAP ago, so no zone waits for good. Shown: since the map showed, as the game may let the art go while
+--- the window is shut (not measured).
+function Rise.Ready(c, now)
     local pick = ArtPick()
     if pick == "paint" then pick = nil end
     if c.gpick ~= pick then return false end      -- still to be laid, a few zones a frame (GameArt)
     if not c.gok then return true end
-    if now - math.max(c.laidAt or now, Rise.since or 0) >= cap then return true end
+    if now - math.max(c.laidAt or now, Rise.since or 0) >= Rise.CAP then return true end
     -- the game's files only: the mask is warmap_fill, the file every zone's ground is drawn with, so it is in once the
     -- ground shows (and a mask, drawn into others and never itself, may never say it is loaded: not measured)
     for _, p in ipairs(c.g.pieces) do
@@ -729,8 +727,8 @@ function Rise.First(c)
     return f and f.t or math.huge
 end
 
---- Zone c waits to rise if it shows something (onArt) and the map has just opened (fresh); on a later open it is
---- one the honeycomb waits for (Rise.Cover). A zone that shows nothing waits for nothing.
+--- Zone c waits to rise if it shows something (onArt) and the map has just opened (fresh). A zone that shows nothing
+--- waits for nothing.
 function Rise.Mark(c, onArt)
     if not onArt then
         if c.up == "wait" then c.up = nil end    -- Rise.Tick takes it off the queue
@@ -740,7 +738,6 @@ function Rise.Mark(c, onArt)
         c.up = "wait"
         Rise.plan[#Rise.plan + 1] = c
     end
-    if Rise.cover then Rise.need[#Rise.need + 1] = c end
 end
 
 --- The map unseen (0.01) or seen (1): its background and its honeycomb together, so neither comes in before the other
@@ -748,17 +745,6 @@ end
 function Rise.Veil(a)
     map.bg:SetAlpha(a)
     map.hex:SetAlpha(a)
-end
-
---- A later open: the honeycomb shows once every zone that shows something has its art in, all at once, or once COVER
---- has passed. Most opens find it all in at their first draw, and show at once.
-function Rise.Cover(now)
-    if not Rise.cover then return end
-    for _, c in ipairs(Rise.need) do
-        if not Rise.Ready(c, now, Rise.COVER) then return end
-    end
-    Rise.cover, Rise.need = nil, {}
-    Rise.Veil(1)
 end
 
 --- The zones the map opened with, in the order their fighting began, after the empty map has stood a moment.
@@ -777,7 +763,7 @@ end
 
 --- A frame at a time while a zone waits or rises (Rise.Tick, below), and never otherwise.
 function Rise.Run()
-    if (Rise.queue[1] or Rise.moving[1] or Rise.cover) and not map.hex:GetScript("OnUpdate") then
+    if (Rise.queue[1] or Rise.moving[1]) and not map.hex:GetScript("OnUpdate") then
         map.hex:SetScript("OnUpdate", Rise.Tick)
     end
 end
@@ -789,10 +775,6 @@ function Rise.Stop()
     end
     Rise.queue, Rise.plan, Rise.moving = {}, {}, {}
     map.hex:SetScript("OnUpdate", nil)
-    if Rise.cover then                           -- never left unseen: the next draw finds the art as it is
-        Rise.cover, Rise.need = nil, {}
-        Rise.Veil(1)
-    end
 end
 
 --- A zone's column side and its landing's flash, made the first time it rises.
@@ -986,10 +968,8 @@ local function DrawHex()
     -- laying it more slowly is not seen, and no frame takes the game more than this many
     if map.artAt ~= GetTime() then map.artAt, map.artLeft = GetTime(), 100 end
     map.artWait = nil
-    Rise.need = {}
     LayZones(HEX, true)
     if Rise.fresh then Rise.Start(GetTime()) end
-    Rise.Cover(GetTime())
     Rise.Run()
     local none
     if Ground() then
@@ -1023,8 +1003,7 @@ function Rise.Tick()
     local now, q = GetTime(), Rise.queue
     local started, still, landed = {}, {}, {}
     while q[1] and q[1].up ~= "wait" do table.remove(q, 1) end      -- a zone that shows nothing now
-    Rise.Cover(now)
-    while q[1] and now >= Rise.next and Rise.Ready(q[1], now, Rise.CAP) do
+    while q[1] and now >= Rise.next and Rise.Ready(q[1], now) do
         local c = table.remove(q, 1)
         c.up, Rise.next = now, now + Rise.gap
         started[#started + 1] = c
@@ -1043,7 +1022,7 @@ function Rise.Tick()
     LayZones(landed, true)                       -- standing: its sides gone
     for _, c in ipairs(started) do still[#still + 1] = c end
     Rise.moving = still
-    if not (q[1] or still[1] or Rise.cover) then map.hex:SetScript("OnUpdate", nil) end
+    if not (q[1] or still[1]) then map.hex:SetScript("OnUpdate", nil) end
 end
 
 -- ---------------------------------------------------------------------------
@@ -2761,7 +2740,6 @@ local function Build(frame)
         drag = nil
         self:SetScript("OnUpdate", nil)
         Rise.Stop()
-        Rise.shut = true                         -- the next open is a later one (Rise.Cover), not this one drawn again
     end)
     -- the hover follows the mouse while it is over the map: a timer, not an OnUpdate left running
     local ticker
@@ -2823,9 +2801,9 @@ GK.AddLedgerPage({
         if not body then Build(frame) end
         -- once a session the zones rise (Rise). The very first time behind the help's card, as it closes; till then
         -- the map is all but see-through rather than hidden, so the game may load its art meanwhile (not measured)
-        -- this runs more than once as the War Map opens: only an open after the map was shut is a later one
-        local held, shut = nil, Rise.shut
-        Rise.since, Rise.shut = GetTime(), nil
+        -- (this runs more than once as the War Map opens). Every later open: the map whole at once
+        local held
+        Rise.since = GetTime()
         if not Rise.played then
             Rise.played = true
             if GK.db.warHelpSeen then
@@ -2834,9 +2812,6 @@ GK.AddLedgerPage({
                 held = true
                 Rise.Veil(0.01)
             end
-        elseif shut then
-            Rise.cover = true                            -- a later open: whole, or unseen till it can be (Rise.Cover)
-            Rise.Veil(0.01)
         end
         Again()
         if not GK.db.warHelpSeen then Help.Show() end      -- the first time: what the War Map is
