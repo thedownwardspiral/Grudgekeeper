@@ -620,7 +620,6 @@ local function BuildGameArt(c, pick)
         g = { pieces = {} }
         g.mask = map.hex:CreateMaskTexture()
         g.mask:SetTexture(MEDIA .. "warmap_fill", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-        Coords(g.mask, c)
         -- the ground over the art where it is faded, as the painting is: one see-through piece over another would show
         g.fade = Tex(c, "warmap_fill", "ARTWORK", 1)
         c.g = g
@@ -714,7 +713,13 @@ local function DrawHex()
             local on = art ~= nil and a > 0
             local d = on and 1 - L.col / a or 0
             local pg, pb = L.red and 0.6 or 0.93, L.red and 0.55 or 0.8
-            if on then Place(c.g.mask, bx, by, bw, bh) end
+            if on then
+                -- the whole sheet, laid so the zone's own part of it lands on its box: a mask takes no texcoords (cut
+                -- that way, the art showed only as a sliver in each zone, the owner's screenshot, 2026-12-18)
+                local at, sw, sh = c.atlas, GK.WarHex.w, GK.WarHex.h
+                local kx, ky = bw / at[3], bh / at[4]
+                Place(c.g.mask, bx - at[1] * kx, by - at[2] * ky, sw * kx, sh * ky)
+            end
             for _, p in ipairs(c.g.pieces) do
                 if on and p.on then
                     Place(p.t, bx + p.fx * bw, by + p.fy * bh, p.fw * bw, p.fh * bh)
