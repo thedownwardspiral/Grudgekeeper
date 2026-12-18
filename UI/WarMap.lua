@@ -406,6 +406,15 @@ local function DrawRegions()
     end
 end
 
+--- A banner's words: dark on a light cloth, light on a dark one.
+local function BannerInk(fs, col)
+    if (0.299 * col[1] + 0.587 * col[2] + 0.114 * col[3]) / 255 > 0.5 then
+        fs:SetTextColor(16 / 255, 8 / 255, 2 / 255, 1)
+    else
+        fs:SetTextColor(1, 0.97, 0.9, 1)
+    end
+end
+
 --- Banner n: cloth in the holder's colour with both ends cut in a swallowtail, words in fs, its middle at x, y.
 local function PlaceBanner(n, text, x, y, fs, col, dim)
     local b = banners[n]
@@ -425,11 +434,7 @@ local function PlaceBanner(n, text, x, y, fs, col, dim)
     end
     b.text:SetFont(TEXT_FONT, fs, "")
     b.text:SetText(text)
-    if (0.299 * col[1] + 0.587 * col[2] + 0.114 * col[3]) / 255 > 0.5 then
-        b.text:SetTextColor(16 / 255, 8 / 255, 2 / 255, 1)
-    else
-        b.text:SetTextColor(1, 0.97, 0.9, 1)
-    end
+    BannerInk(b.text, col)
     local fh = fs * 1.6
     local cap = fh / 2                                   -- the file's ends are 16 across of its 32 down
     local fw = math.max(b.text:GetStringWidth() + fs * 1.8, 2 * cap + 2)
@@ -1122,8 +1127,8 @@ local PAD = 9                                    -- inside a box
 local SCORE_H, TILE_H, HEAD_H = 92, 50, 20       -- the score's box, a tile, the table's heading
 local SEG_H = 26                                 -- Mine | Guild | Public
 local SEG_GAP = 4                                -- between two of them
-local GROUND_ROWS = 4                            -- Guild's Most ground: four rows, the wheel moves the rest
-local RANK_W, SW_X = 18, 24                      -- a ranked row: its number, then its swatch and the name after it
+local FOLD_X, RANK_X, ZROW_H = 38, 18, 20        -- Guild's folders: the banner's left end, the rank's, a line of zones
+local SW_X = 24                                  -- a ranked row in a zone's list: its number, then the banner
 local VIEWS = { { "me", "Mine" }, { "guild", "Guild" }, { "public", "Public" } }   -- Public last: shown or not
 local COUNT_W, RESULT_W = 34, 44                 -- the table's columns on the right: the count, and Won/Even/Lost
 local DATE_W = 84                                -- a fight's "12 Dec, 19:01"
@@ -1146,8 +1151,8 @@ local COUNT_HEAD = { all = "Fights", kills = "Kills", deaths = "Deaths" }
 --- The page's colours that differ by skin: the outcomes' words in the table, as the mockup's B has them (its --wonT and
 --- the rest).
 local TEXT = {
-    parchment = { mine = { 110, 74, 12 }, even = { 90, 64, 38 }, theirs = { 142, 26, 16 } },
-    classic = { mine = { 255, 209, 0 }, even = { 200, 160, 100 }, theirs = { 255, 106, 80 } },
+    parchment = { mine = { 110, 74, 12 }, even = { 90, 64, 38 }, theirs = { 142, 26, 16 }, count = { 85, 54, 4 } },
+    classic = { mine = { 255, 209, 0 }, even = { 200, 160, 100 }, theirs = { 255, 106, 80 }, count = { 255, 209, 0 } },
 }
 local function Text() return GK.Classic() and TEXT.classic or TEXT.parchment end
 --- In a bronze box, on either skin: light words, the outcomes and the counts bright (the mockup's Boksene C).
@@ -1252,6 +1257,58 @@ local function Drop(list, field)
     return d
 end
 
+--- A row's banner: the map's own cloth in three pieces and its words, on the row (the page's names since 2026-12-18:
+--- "liker ikke fargerutene. de passer ikke", the owner of the swatches it replaced).
+local BANNER_FS = 12
+local function RowBanner(row)
+    local b = {}
+    for i, part in ipairs({ "left", "mid", "right" }) do
+        local t = row:CreateTexture(nil, "ARTWORK")
+        t:SetTexture(BANNER)
+        local u = { 0, BANNER_CAP, 1 - BANNER_CAP, 1 }
+        t:SetTexCoord(u[i], u[i + 1], 0, 1)
+        t:Hide()
+        b[part] = t
+    end
+    b.text = row:CreateFontString(nil, "OVERLAY")
+    b.text:SetWordWrap(false)
+    b.text:Hide()
+    return b
+end
+
+--- Row's banner b with text on it in col (0 to 255), its left end at x, at most w across.
+local function ShowBanner(b, row, x, text, col, w)
+    b.text:SetFont(TEXT_FONT, BANNER_FS, "")
+    b.text:SetText(text)
+    BannerInk(b.text, col)
+    local fh = math.floor(BANNER_FS * 1.6 + 0.5)
+    local cap = fh / 2                                   -- the file's ends are 16 across of its 32 down
+    local fw = math.min(w, math.max(b.text:GetStringWidth() + BANNER_FS * 1.8, 2 * cap + 2))
+    b.left:ClearAllPoints()
+    b.left:SetPoint("LEFT", row, "LEFT", x, 0)
+    b.left:SetSize(cap, fh)
+    b.mid:ClearAllPoints()
+    b.mid:SetPoint("LEFT", b.left, "RIGHT")
+    b.mid:SetSize(fw - 2 * cap, fh)
+    b.right:ClearAllPoints()
+    b.right:SetPoint("LEFT", b.mid, "RIGHT")
+    b.right:SetSize(cap, fh)
+    for _, part in ipairs({ "left", "mid", "right" }) do
+        b[part]:SetVertexColor(col[1] / 255, col[2] / 255, col[3] / 255, 1)
+        b[part]:Show()
+    end
+    b.text:ClearAllPoints()
+    b.text:SetPoint("CENTER", row, "LEFT", x + fw / 2, 0)
+    b.text:SetWidth(fw - BANNER_FS * 1.2)
+    b.text:Show()
+    b.words = text
+end
+
+local function HideBanner(b)
+    for _, part in ipairs({ "left", "mid", "right", "text" }) do b[part]:Hide() end
+    b.words = nil
+end
+
 --- Guild: light only this guildmate's ground, or everyone's again when it is theirs already.
 local function Focus(who)
     S.focus = S.focus ~= who and who or nil
@@ -1263,6 +1320,7 @@ end
 local function NewRow(parent, i)
     local row = CreateFrame("Button", nil, parent)
     row:SetSize(PAGE_W, ROW_H)
+    row.i = i
     row.stripe = row:CreateTexture(nil, "BACKGROUND")
     row.stripe:SetAllPoints()
     GK.Paint(row.stripe, "stripe")
@@ -1281,7 +1339,10 @@ local function NewRow(parent, i)
     row.stud:SetPoint("CENTER", row, "LEFT", 9, 0)
     row.rank = Label(row, GK.FADED, TEXT_FONT, 12)
     row.rank:SetPoint("LEFT", 4, 0)
-    row.sw = Swatch(row)
+    row.cv = row:CreateTexture(nil, "ARTWORK")       -- a folder's arrow
+    row.cv:SetPoint("LEFT", 4, 0)
+    row.cv:Hide()
+    row.bn = RowBanner(row)
     row.name = Label(row, GK.INK, TEXT_FONT, 13)
     row.name:SetWordWrap(false)
     row.result = Label(row, GK.INK, TEXT_FONT, 13)
@@ -1397,7 +1458,7 @@ local function BuildPage()
             if S.war == self.war then return end
             GK.Sound("IG_MAINMENU_OPTION_CHECKBOX_ON")
             S.war, S.focus = self.war, nil
-            page.offset, page.goffset = 0, 0
+            page.offset = 0
             Again()
         end)
         page.seg.buttons[i] = b
@@ -1478,11 +1539,13 @@ local function BuildPage()
     g.chip = BoxLabel(g, BOX.ink, TEXT_FONT, 13)
     g.chip:SetPoint("TOPLEFT", PAD, -71)
     page.gscore = g
-    -- Guild's Most ground: who holds the most, four rows and the wheel for the rest; a name lights only their ground
+    -- Guild's Most ground: a folder to each who holds ground, their name on the map's banner, yours open; a name picked
+    -- opens theirs and lights only their ground (the mockup's C2: "Bygg C2", the owner, 2026-12-18). The folders are the
+    -- table's own rows, its zones two to a line; the wheel moves them.
     page.ghead = CreateFrame("Frame", nil, page)
     page.ghead:SetSize(PAGE_W, HEAD_H)
     page.ghead.left = Label(page.ghead, GK.FADED, TEXT_FONT, 12)
-    page.ghead.left:SetPoint("TOPLEFT", SW_X, -2)
+    page.ghead.left:SetPoint("TOPLEFT", FOLD_X, -2)
     page.ghead.left:SetText("Most ground")
     page.ghead.right = Label(page.ghead, GK.FADED, TEXT_FONT, 12)
     page.ghead.right:SetPoint("TOPRIGHT", -4, -2)
@@ -1490,20 +1553,10 @@ local function BuildPage()
     page.ghead.right:SetText("Zones")
     page.ghead.rule = Rule(page.ghead)
     page.ghead.rule:SetPoint("BOTTOMLEFT")
-    page.glist = CreateFrame("Frame", nil, page)
-    page.glist:SetSize(PAGE_W, GROUND_ROWS * ROW_H)
-    page.glist.rows = {}
-    for i = 1, GROUND_ROWS do
-        local row = NewRow(page.glist, i)
-        row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
-        page.glist.rows[i] = row
-    end
-    page.goffset = 0
-    page.glist:EnableMouseWheel(true)
-    page.glist:SetScript("OnMouseWheel", function(_, delta)
-        page.goffset = math.max(0, page.goffset - delta)
-        RenderPage()
-    end)
+    page.fband = page:CreateTexture(nil, "BACKGROUND")    -- the open folder, washed in gold
+    page.fband:SetWidth(PAGE_W)
+    page.fband:Hide()
+    page.zlines = {}
     -- the table: its heading, and the zones or a zone's fights under it; the wheel moves it
     page.head = CreateFrame("Frame", nil, page)
     page.head:SetSize(PAGE_W, HEAD_H)
@@ -1539,7 +1592,9 @@ local function FillRow(row, item, zones)
     row:SetAlpha(1)
     row.zone, row.fight, row.who = nil, nil, nil
     row.rank:Hide()
-    row.sw:Hide()
+    row.cv:Hide()
+    HideBanner(row.bn)
+    row.stripe:SetShown(row.i % 2 == 0)
     row.mark:Hide()
     row.name:ClearAllPoints()
     if zones then
@@ -1571,55 +1626,70 @@ local function FillRow(row, item, zones)
     row.right:SetText(f.t and date("%d %b, %H:%M", f.t) or "")
 end
 
---- A guildmate's name in a row: in their class's colour on Classic, in ink on parchment (GK.ClassInk), with their
---- swatch. right: at the row's right end (Held by), else after the rank.
-local function WhoCell(row, who, right)
-    local label = right and row.right or row.name
-    GK.Ink(label, who == YOU and RGB255(Text().mine) or (GK.ClassInk(ClassOf(who)) or GK.INK), TEXT_FONT, 13)
-    label:SetText(WhoName(who))
-    local c = WhoColour(who)
-    row.sw:SetColorTexture(c[1] / 255, c[2] / 255, c[3] / 255, 1)
-    row.sw:ClearAllPoints()
-    if right then
-        row.sw:SetPoint("RIGHT", row.right, "LEFT", -5, 0)
-    else
-        row.sw:SetPoint("LEFT", SW_X, 0)
-    end
-    row.sw:Show()
-end
-
---- A row of Guild's: a guildmate, ranked, with their count ({ who, n }, i its place); or a zone and who holds it
---- ({ c = its cell, who }). The guildmate whose ground alone is lit has a gold line at the row's left, the rest fade.
-local function FillGuildRow(row, item, i)
+--- A row of Guild's: a guildmate, ranked, their name on their banner and their count ({ who, n }, i its place). fold: a
+--- folder of Most ground, open (true) or shut (false), its arrow first; nil in a zone's list. The guildmate whose ground
+--- alone is lit has a gold line at the row's left, the rest fade.
+local function FillGuildRow(row, item, i, fold)
     row:Show()
-    row.zone, row.fight, row.who = nil, nil, nil
+    row.zone, row.fight, row.who = nil, nil, item.who
     row.stud:Hide()
     row.result:Hide()
-    row.name:ClearAllPoints()
-    if item.c then
-        row.zone = item.c.id
-        row.rank:Hide()
-        row.mark:Hide()
-        row:SetAlpha(1)
-        row.name:SetPoint("LEFT", 4, 0)
-        row.name:SetWidth(PAGE_W / 2)
-        GK.Ink(row.name, GK.INK, TEXT_FONT, 13)
-        row.name:SetText(item.c.shown)
-        WhoCell(row, item.who, true)
-        return
+    row.name:SetText("")
+    row.stripe:SetShown(fold == nil and row.i % 2 == 0)
+    row.cv:SetShown(fold ~= nil)
+    if fold ~= nil then      -- the profession and trainer lists' own arrow for a header
+        row.cv:SetAtlas(fold and "Professions-recipe-header-collapse" or "Professions-recipe-header-expand", true)
     end
-    row.who = item.who
+    row.rank:ClearAllPoints()
+    row.rank:SetPoint("LEFT", fold ~= nil and RANK_X or 4, 0)
     row.rank:SetText(i .. ".")
     row.rank:Show()
-    row.name:SetPoint("LEFT", SW_X + 15, 0)
-    row.name:SetWidth(PAGE_W - SW_X - 15 - 4 - COUNT_W - 4)
-    WhoCell(row, item.who)
-    GK.Ink(row.right, GK.INK, TEXT_FONT, 13)
+    local x = fold ~= nil and FOLD_X or SW_X
+    ShowBanner(row.bn, row, x, WhoName(item.who), WhoColour(item.who), PAGE_W - x - 4 - COUNT_W - 4)
+    if fold ~= nil then
+        GK.Ink(row.right, item.who == YOU and RGB255(Text().count) or GK.INK, TITLE_FONT, 16)
+    else
+        GK.Ink(row.right, GK.INK, TEXT_FONT, 13)
+    end
     row.right:SetText(item.n)
     local on = S.focus == item.who
     row.mark:SetColorTexture(1, 0.82, 0, 1)
     row.mark:SetShown(on)
     row:SetAlpha((S.focus == nil or on) and 1 or 0.5)
+end
+
+--- Line i of an open folder: two of its zones side by side, each opening its zone on a click.
+local function ZoneLine(i)
+    local line = page.zlines[i]
+    if line then return line end
+    line = CreateFrame("Frame", nil, page)
+    line:SetSize(PAGE_W, ZROW_H)
+    line.cells = {}
+    local w = (PAGE_W - FOLD_X - 4) / 2
+    for k = 1, 2 do
+        local c = CreateFrame("Button", nil, line)
+        c:SetSize(w, ZROW_H)
+        c:SetPoint("LEFT", FOLD_X + (k - 1) * w, 0)
+        c.hl = c:CreateTexture(nil, "BORDER")
+        c.hl:SetAllPoints()
+        c.hl:Hide()
+        c.fs = Label(c, GK.INK, TEXT_FONT, 12, w - 6)
+        c.fs:SetWordWrap(false)
+        c.fs:SetPoint("LEFT", 0, 0)
+        c:SetScript("OnClick", function(self)
+            if not self.zone then return end
+            GK.Sound("IG_MAINMENU_OPTION_CHECKBOX_ON")
+            Open(self.zone)
+        end)
+        c:SetScript("OnEnter", function(self)
+            GK.Wash(self.hl, 0.1)
+            self.hl:Show()
+        end)
+        c:SetScript("OnLeave", function(self) self.hl:Hide() end)
+        line.cells[k] = c
+    end
+    page.zlines[i] = line
+    return line
 end
 
 local function Ordinal(n)
@@ -1650,7 +1720,8 @@ local function RenderGuild(zone, y)
     page.gscore:SetShown(zone == nil)
     page.state:SetShown(zone ~= nil)
     page.ghead:SetShown(zone == nil)
-    page.glist:SetShown(zone == nil)
+    page.fband:Hide()
+    for _, l in ipairs(page.zlines) do l:Hide() end
     local list
     if not zone then
         local held, n = {}, {}
@@ -1687,35 +1758,93 @@ local function RenderGuild(zone, y)
         for i = #ground + 1, #g.meter do g.meter[i]:Hide() end
         g.chip:SetText(rank and ("You are " .. Ordinal(rank) .. " of " .. #ground) or "No ground yet")
         y = y - SCORE_H - 9
-        -- Most ground
+        -- Most ground: a folder to each, yours open or the one picked, its zones two to a line under it, by name
+        local open = S.focus or YOU
+        local lines = {}
+        for i, e in ipairs(ground) do
+            lines[#lines + 1] = { who = e.who, n = e.n, rank = i }
+            if e.who == open then
+                local zs = {}
+                for _, h in ipairs(held) do if h.who == e.who then zs[#zs + 1] = h.c end end
+                table.sort(zs, function(p, q) return p.shown < q.shown end)
+                for k = 1, #zs, 2 do lines[#lines + 1] = { a = zs[k], b = zs[k + 1], who = e.who } end
+            end
+        end
         page.ghead:ClearAllPoints()
         page.ghead:SetPoint("TOPLEFT", 0, y)
-        local shown = math.min(#ground, GROUND_ROWS)
-        page.goffset = Clamp(page.goffset or 0, 0, math.max(0, #ground - GROUND_ROWS))
-        page.glist:ClearAllPoints()
-        page.glist:SetPoint("TOPLEFT", 0, y - HEAD_H - 1)
-        page.glist:SetHeight(math.max(1, shown * ROW_H))
-        for i, row in ipairs(page.glist.rows) do
-            local e = ground[page.goffset + i]
-            if i <= shown and e then FillGuildRow(row, e, page.goffset + i) else row:Hide() end
-        end
         page.ghead:SetShown(#ground > 0)
-        y = y - (#ground > 0 and (HEAD_H + 1 + shown * ROW_H + 9) or 0)
-        -- who holds each zone, by the zone's name
-        table.sort(held, function(p, q) return p.c.shown < q.c.shown end)
-        list = held
-        page.head.left:SetText("Zone")
-        page.head.mid:SetText("")
-        page.head.right:SetText("Held by")
+        page.head:Hide()
+        local top = y - HEAD_H - 1
+        local room = H + top - 34
+        -- the wheel goes no further than where the last line still ends the page
+        local most, used = 0, 0
+        for k = #lines, 1, -1 do
+            used = used + (lines[k].a and ZROW_H or ROW_H)
+            if used > room then
+                most = k
+                break
+            end
+        end
+        page.offset = Clamp(page.offset, 0, most)
+        local at, nr, nz, bandTop, bandEnd = top, 0, 0, nil, nil
+        for k = page.offset + 1, #lines do
+            local l = lines[k]
+            local h = l.a and ZROW_H or ROW_H
+            if top - at + h > room then break end
+            if l.a then
+                nz = nz + 1
+                local line = ZoneLine(nz)
+                line:ClearAllPoints()
+                line:SetPoint("TOPLEFT", 0, at)
+                for j, c in ipairs(line.cells) do
+                    local z = j == 1 and l.a or l.b
+                    c.zone = z and z.id
+                    c.fs:SetText(z and z.shown or "")
+                    c:SetShown(z ~= nil)
+                end
+                line:Show()
+            else
+                nr = nr + 1
+                local row = page.rows[nr] or NewRow(page, nr)
+                page.rows[nr] = row
+                row:ClearAllPoints()
+                row:SetPoint("TOPLEFT", 0, at)
+                FillGuildRow(row, l, l.rank, l.who == open)
+            end
+            if l.who == open then
+                bandTop = bandTop or at
+                bandEnd = at - h
+            end
+            at = at - h
+        end
+        for k = nr + 1, #page.rows do page.rows[k]:Hide() end
+        for k = nz + 1, #page.zlines do page.zlines[k]:Hide() end
+        page.fband:SetShown(bandTop ~= nil)
+        if bandTop then
+            page.fband:ClearAllPoints()
+            page.fband:SetPoint("TOPLEFT", 0, bandTop)
+            page.fband:SetHeight(bandTop - bandEnd)
+            if GK.Classic() then
+                page.fband:SetColorTexture(1, 0.82, 0, 0.08)
+            else
+                page.fband:SetColorTexture(186 / 255, 136 / 255, 44 / 255, 0.3)
+            end
+        end
+        page.empty:ClearAllPoints()
+        page.empty:SetPoint("TOPLEFT", 4, y - 4)
         page.empty:SetText(#held > 0 and "" or Public() and "Nobody holds a zone yet this month."
             or "Nobody in your guild holds a zone yet.")
+        local fake
         if Public() then
-            page.note:SetText(GK.warFakePublic and "Made-up players, to show the map. Type /grudge debug warmap off to see "
-                .. "the public board's." or "")
+            fake = GK.warFakePublic and "Made-up players, to show the map. Type /grudge debug warmap off to see the public "
+                .. "board's."
         else
-            page.note:SetText(GK.warFakeGuild and "Made-up guildmates, to show the map. Type /grudge debug warmap off to "
-                .. "see your guild's." or "")
+            fake = GK.warFakeGuild and "Made-up guildmates, to show the map. Type /grudge debug warmap off to see your guild's."
         end
+        page.note:SetText(fake or (#ground > 0 and "Click a name to open their zones and light only their ground." or ""))
+        page.note:ClearAllPoints()
+        page.note:SetPoint("TOPLEFT", 0, at - 6)
+        return
     else
         local state, t = page.state, GHOLD[zone.id]
         local own = t and t.own
@@ -1840,7 +1969,8 @@ RenderPage = function()
     end
     page.gscore:Hide()
     page.ghead:Hide()
-    page.glist:Hide()
+    page.fband:Hide()
+    for _, l in ipairs(page.zlines) do l:Hide() end
     for _, b in ipairs(page.tiles) do b:Show() end
     -- the counts, on the whole map or in the zone
     local k, d, a = 0, 0, 0
