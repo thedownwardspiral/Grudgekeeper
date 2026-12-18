@@ -656,14 +656,21 @@ local function BuildGameArt(c, pick)
     return n > 0
 end
 
---- The zone's art now: "map" or "pictures" where the game had some for the pick, nil for the painting. Laid again only
---- when the pick changes.
+--- The zone's art now: "map" or "pictures" where the game had some for the pick, nil for the painting, false while it
+--- waits its turn. Laid again only when the pick changes, and only for a zone that shows something (DrawHex), a few
+--- zones a frame: every zone's map at once was 1393 of the game's files in the frame the War Map first opened, and it
+--- hitched ("det er litt laggy når man åpner war map først gang", the owner, 2026-12-18).
 local function GameArt(c)
     local pick = ArtPick()
     if pick == "paint" then pick = nil end
     if c.gpick ~= pick then
+        if pick and map.artLeft <= 0 then
+            map.artWait = true
+            return false
+        end
         c.gpick = pick
         c.gok = pick ~= nil and BuildGameArt(c, pick)
+        if c.gok then map.artLeft = map.artLeft - #c.g.pieces end
     end
     return c.gok and pick or nil
 end
@@ -691,6 +698,10 @@ local function DrawHex()
     local er, eg, eb = RGB(P.edge)
     local font = GK.LOOK and GK.LOOK.title or TITLE_FONT
     local vr, vg, vb = RGB(P.veil)
+    -- the game's files a frame for the zones' art (GameArt): a frame, not a Draw, as the War Map draws more than once
+    -- as it opens (GetTime is the frame's own time)
+    if map.artAt ~= GetTime() then map.artAt, map.artLeft = GetTime(), 200 end
+    map.artWait = nil
     for _, c in ipairs(HEX) do
         local x, y = ToScreen(c.x, c.y)
         local bx, by = ToScreen(c.box[1], c.box[2])
@@ -703,19 +714,21 @@ local function DrawHex()
         c.shadow:SetAlpha(here and 0.6 or 0.42)
         Place(c.ground, bx, by, bw, bh)
         c.ground:SetVertexColor(gr, gg, gb, 1)
-        local art = GameArt(c)
+        local art                                    -- a zone nobody fought in shows no art: none is laid for it
+        if onArt then art = GameArt(c) end
+        -- the painting where the game has no art; a zone waiting for its art shows its ground, not the painting a frame
         Place(c.grey, bx, by, bw, bh)
         if L.red then c.grey:SetVertexColor(1, 0.6, 0.55) else c.grey:SetVertexColor(1, 0.93, 0.8) end
         c.grey:SetAlpha(L.grey)
-        c.grey:SetShown(L.grey > 0 and not art)
+        c.grey:SetShown(L.grey > 0 and art == nil)
         Place(c.col, bx, by, bw, bh)
         c.col:SetAlpha(L.col)
-        c.col:SetShown(L.col > 0 and not art)
+        c.col:SetShown(L.col > 0 and art == nil)
         -- the game's art: one look where the painting has two, its grey and its colour, so as grey as the painting
         -- would be and faded into the ground as far
         if c.g then
             local a = math.max(L.grey, L.col)
-            local on = art ~= nil and a > 0
+            local on = art and a > 0
             local d = on and 1 - L.col / a or 0
             local pg, pb = L.red and 0.6 or 0.93, L.red and 0.55 or 0.8
             if on then
@@ -810,6 +823,14 @@ local function DrawHex()
     map.emptySmall:SetShown(none)
     DrawRegions()
     DrawBanners()
+    -- the zones still waiting for their art: the next frame, if the honeycomb is still up (else the next Draw)
+    if map.artWait and not map.artLater then
+        map.artLater = true
+        C_Timer.After(0, function()
+            map.artLater, map.artAt = nil, nil
+            if map.hex:IsVisible() then DrawHex() end
+        end)
+    end
 end
 
 -- ---------------------------------------------------------------------------
@@ -2528,6 +2549,14 @@ local function Build(frame)
             return
         end
         if drag and drag.moved then return end
+        if Help.frame and Help.frame:IsShown() then      -- under the help's card: no zone's tooltip over it
+            if S.hov or S.mark then
+                S.hov, S.mark = nil, nil
+                Draw()
+                GameTooltip:Hide()
+            end
+            return
+        end
         if InZone() then                         -- on a zone's own map: the fight under the mouse
             local mk = MarkAt(Cursor())
             local f = mk and mk.f
