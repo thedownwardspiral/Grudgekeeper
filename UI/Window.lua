@@ -1287,7 +1287,7 @@ GK.LedgerPages = {
       items = DeathListItems,
       icon = ICONS .. "Ability_Hunter_SniperShot",          -- the hunter's mark: marked to be hunted
       add = { text = "Add someone", kind = "track" },
-      add2 = { text = "Add a guild", kind = "trackguild" },     -- a second button, left of the first (page.add2)
+      add2 = { text = "Add guild", kind = "trackguild" },     -- a second button, left of the first (page.add2)
       tag = function() return "ONLY YOU" end,        -- PageTag: never sent, kept for this account's characters alone
       sub = function() return "The one whose name is written here shall die." end,
       default = function(items)
@@ -2515,7 +2515,8 @@ local function BuildList(page)
     function add2:Set(def)
         self.def = def
         self:SetText(def.text)
-        self:SetWidth(math.max(110, math.ceil(self:GetTextWidth() or 100) + 28))
+        -- as wide as its words, not the first button's 110: two of those left the title and its "?" no room
+        self:SetWidth(math.max(72, math.ceil(self:GetTextWidth() or 60) + 24))
     end
     add2:SetScript("OnClick", function(self) GK.OpenPicker(self.def.kind) end)
     add2:SetScript("OnEnter", function(self)
@@ -2566,7 +2567,7 @@ local function BuildList(page)
     -- keeps the list as it was. Its tooltip asks, a click opens the sheet that explains (GK.OpenAltShare).
     local nudge = CreateFrame("Button", nil, page)
     nudge:SetSize(28, 28)
-    nudge:SetPoint("RIGHT", page.add2, "LEFT", -8, 0)      -- the page with a nudge has two buttons
+    -- placed at each fill (PlaceNudge): beside the buttons when the title leaves room, else after the line under it
     nudge.glow = nudge:CreateTexture(nil, "BACKGROUND")
     nudge.glow:SetTexture(MEDIA .. "glow")
     nudge.glow:SetBlendMode("ADD")
@@ -4163,6 +4164,27 @@ local TAG_SAYS = {
 
 --- The page's tag: after the title, short of the page's button; where a long button leaves no room there, at the right
 --- end of the views' row when nothing stands there (rowFree); else none, rather than one over something else.
+--- The Death Note's "?" (def.nudge): left of the page's buttons when the title leaves it room, else at the end of the
+--- line under the title. With Add guild beside Add someone it sat on "Death Note" itself (a player's screenshot,
+--- 2026-12-19). Nothing is read back from the frames: the widths are the buttons' own and the texts'.
+local function PlaceNudge(list, action, subText, tagAtRow)
+    local n = list.nudge
+    if not n:IsShown() then return end
+    n:ClearAllPoints()
+    local buttons = action and (list.add:GetWidth() + (list.add2:IsShown() and list.add2:GetWidth() + 6 or 0)) or 0
+    local left = PAGE_W - 4 - buttons - 8 - 28
+    -- the page's tag (PageTag) stands after the title when it is not at the tabs' end
+    local titleEnd = 10 + TextWidth(list.title) + ((list.tag:IsShown() and not tagAtRow) and list.tag:GetWidth() + 8 or 0)
+    if left >= titleEnd + 8 then
+        n:SetSize(28, 28)
+        n:SetPoint("RIGHT", list, "TOPLEFT", left + 28, -25)            -- level with the buttons (14 down, 22 high)
+    else
+        n:SetSize(22, 22)
+        local x = subText ~= "" and 12 + TextWidth(list.sub) + 6 or 12
+        n:SetPoint("LEFT", list, "TOPLEFT", math.min(x, PAGE_W - 4 - 22), -50)   -- the sub line, 44 down
+    end
+end
+
 local function PageTag(list, tag, action, linksEnd, rowFree)
     local t = list.tag
     t:Hide()
@@ -4318,6 +4340,7 @@ Refresh = function()
         for i, row in ipairs(list.rows) do row:SetPoint("TOPLEFT", 4, -(top + (i - 1) * ROW_H)) end
     end
     list.nudge:SetShown(def.nudge ~= nil and def.nudge() and true or false)
+    PlaceNudge(list, action, subText, tagAtRow)
     local sortKey = GK.SortKey(def)
     for i, b in ipairs(list.heads) do
         local h = heads[i]

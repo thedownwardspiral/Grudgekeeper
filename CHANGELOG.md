@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- **Guilds on your Death Note.** Put a whole enemy guild on your Death Note, with **Add a guild** on its page or **Add their guild to Death Note** when you right-click one of their players (a box for it under Settings > Right-click menu). Anyone of theirs near wears the eye over their nameplate, and one warning names who is near, at most once a minute. A guild is a row of its own in the list, up to 50. Never shared with anyone.
+- **Guilds on your Death Note.** Put a whole enemy guild on your Death Note, with **Add guild** on its page or **Add their guild to Death Note** when you right-click one of their players (a box for it under Settings > Right-click menu). Anyone of theirs near wears the eye over their nameplate, and one warning names who is near, at most once a minute. A guild is a row of its own in the list, up to 50. Never shared with anyone.
+- **Always show surnames.** A new box under Settings > Appearance shows players' first name and surname in Grudgekeeper, even with the game's own surname option off.
 
 ## 1.18.0
 

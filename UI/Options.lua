@@ -632,6 +632,7 @@ function GK.SettingsChapters()
             -- the faces go with neither skin ("classic portraits no matter what ... en egen settings
             -- uavhengig av classic/parchment settings", the owner, 2026-11-11)
             Check("oldPortraits", "Old race portraits", "Use portraits from the old character screen instead of today's icons."),
+            Check("fullNames", "Always show surnames", "Shows first name and surname, even with the game's own surname option off."),
             Check("sound", "Window and letter sounds", "Sounds for pages, tabs and letters. Notifications have their own."),
             Ruled(),
             Section("SCREENSHOTS"),
