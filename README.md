@@ -32,7 +32,9 @@ leaderboard, and kill orders with a bounty on them.
   has column headings, click one to sort by it; Kill orders and the Death Note have a Sort box in the bottom left.
 - **Death Note** is your own list, and holds only who you put there: **Add someone** on its page, **Add to
   Death Note** on their card or in the right-click menu on an enemy. Up to 100, never shared, and nobody leaves
-  it unless you take them off. With **One Death Note for all my characters** on (Settings, Death Note), your
+  it unless you take them off. **Add a guild** puts a whole enemy guild there too (up to 50, a row each in the
+  list; or **Add their guild to Death Note** in the right-click menu): anyone of theirs near wears the eye and
+  one warning names them, at most once a minute. With **One Death Note for all my characters** on (Settings, Death Note), your
   characters on the same side share it, notes and warning too. With two characters on a side, a **?** on the Death Note page offers it once. One of them near warns you and wears an eye over their nameplate. Adding one
   opens a small window for a note, if you want one: Add works without. The note shows on their row and card,
   where **Edit** changes it, and is never sent. Killing one is a toast of yours, with no letter and nothing
@@ -89,7 +91,7 @@ leaderboard, and kill orders with a bounty on them.
 - `/grudge news` opens the patch notes of this version, and `/grudge news 1.15.0` an earlier one's.
 - The **You** tab is your own page: your card, and your latest kills, assists and deaths.
 - Each of our lines in the game's right-click menu on a player has a box of its own under Settings, **Right-click
-  menu**: on an enemy the Grudge file, the kill order, the Death Note and, for an officer, their guild; on a player on
+  menu**: on an enemy the Grudge file, the kill order, the Death Note, their guild on the Death Note and, for an officer, their guild; on a player on
   your side the profile, Shame, Kudos and their notes. Nothing is added in dungeons, raids and battlegrounds, so
   the game's raid markers keep working there.
 - Right-click a player on your side and pick **Grudgekeeper profile**: their profile in a window of its own -

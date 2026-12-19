@@ -5814,7 +5814,7 @@ test("settings: every help fits its line, every note and choice its two lines, e
                 Fits(ch, "a choice", r.says, 12, 570 - 280 - 10, 2)
             elseif r.kind == "pair" then                                  -- PairRow: the left box 276 wide, the right 290
                 Fits(ch, r.left.label, r.left.help, 11, 280 - 4 - 44, 1)
-                Fits(ch, r.right.label, r.right.help, 11, 570 - 280 - 44, 1)
+                if r.right then Fits(ch, r.right.label, r.right.help, 11, 570 - 280 - 44, 1) end
             end
         end
     end
@@ -5828,7 +5828,7 @@ test("settings search: every named row is found by its label, on its own page", 
     local seen = 0
     for ci, ch in ipairs(chapters) do
         for ri, r in ipairs(ch.rows) do
-            local labels = r.kind == "pair" and { r.left.label, r.right.label }
+            local labels = r.kind == "pair" and { r.left.label, r.right and r.right.label or nil }
                 or ((r.kind == "check" or r.kind == "line" or r.kind == "fact") and r.label ~= "" and { r.label }) or {}
             for _, label in ipairs(labels) do
                 local found
@@ -10031,6 +10031,313 @@ end, {
     { "older rows read", "and e.t < w.since then", "and e.t < 0 then", "Core/WarRecord.lua" },
     { "only fights", '(e.k == "K" or e.k == "A" or e.k == "D")', "true", "Core/WarRecord.lua" },
 })
+
+-- ---------------------------------------------------------------------------
+-- Guilds on the Death Note (Core/Sightings.lua: GK.TrackGuild and the sightings that read them)
+-- ---------------------------------------------------------------------------
+-- Sightings.lua loaded into a booted mock (through W, so a control can cut a rule out of it), with stand-ins for
+-- what the game and the files not loaded here give it: S.units[unit] = who a unit is, S.guilds[who] = their guild,
+-- S.warns = what GK.Warn was asked to say, S.reads = how often an enemy's guild was asked of the game.
+local OUR_GUILD = "Our Guild"
+local function sightBoot(opts)
+    local GK = boot(opts)
+    W.loadFile("Core/Sightings.lua", GK)
+    GK.char.tracked = GK.char.tracked or {}
+    GK.db.plateMarks = true
+    local S = { warns = {}, orders = {}, guilds = {}, units = {}, reads = 0 }
+    GK.Warn = function(text) S.warns[#S.warns + 1] = text return true end
+    GK.OrderOn = function(key) return S.orders[key] end
+    GK.OrdersVersion = function() return 0 end
+    GK.InWorld = function() return true end
+    GK.UnitIdentity = function(unit) return S.units[unit] end
+    GK.PublicSighted = nil
+    _G.GetGuildInfo = function(unit)
+        if unit == "player" then return OUR_GUILD end
+        S.reads = S.reads + 1
+        return S.guilds[S.units[unit]]
+    end
+    _G.UnitName = function(unit) return S.units[unit] end
+    _G.UnitClass = function() return "Warrior", "WARRIOR" end
+    _G.UnitRace = function() return "Human", "Human" end
+    _G.UnitSex = function() return 2 end
+    _G.GetZoneText = function() return "Duskwood" end
+    return GK, S
+end
+
+--- A guild's member in sight on a unit: seen by GK.See as the game would hand them over.
+local function sight(GK, S, unit, who, guild)
+    S.units[unit], S.guilds[who] = who, guild
+    GK.See(unit)
+end
+
+test("death note guilds: add and remove in any case; your own guild, a bad name and a 51st are refused", function()
+    local GK = sightBoot()
+    eq(GK.TrackGuild("crimson fang"), true)
+    eq(GK.IsGuildTracked("Crimson Fang"), true, "any case")
+    eq(GK.IsGuildTracked("CRIMSON FANG"), true)
+    eq(GK.IsGuildTracked("Blue Fang"), false)
+    eq(#GK.TrackedGuilds(), 1)
+    eq(GK.TrackedGuilds()[1].name, "crimson fang", "as typed, until the game's spelling is seen")
+    eq(GK.TrackGuild("Crimson Fang"), true, "the same guild again: nothing new")
+    eq(#GK.TrackedGuilds(), 1)
+    local ok, why = GK.TrackGuild("our GUILD")
+    eq(ok, false)
+    eq(why, "own")
+    ok, why = GK.TrackGuild("")
+    eq(why, "invalid")
+    ok, why = GK.TrackGuild(nil)
+    eq(why, "invalid")
+    for i = 2, GK.MAX_TRACKED_GUILDS do eq(GK.TrackGuild("Guild " .. i), true) end
+    eq(GK.MAX_TRACKED_GUILDS, 50)
+    eq(#GK.TrackedGuilds(), 50)
+    ok, why = GK.TrackGuild("One Too Many")
+    eq(ok, false)
+    eq(why, "full")
+    eq(GK.TrackGuildSaying("One Too Many"), false)
+    assert(W.printed[#W.printed]:find("full at 50 guilds", 1, true), W.printed[#W.printed])
+    eq(GK.TrackGuildSaying("our guild"), false)
+    assert(W.printed[#W.printed]:find("your own guild", 1, true), W.printed[#W.printed])
+    eq(GK.UntrackGuild("CRIMSON FANG"), true)
+    eq(GK.IsGuildTracked("crimson fang"), false)
+    eq(GK.UntrackGuild("crimson fang"), false, "already off")
+    eq(GK.TrackGuild("One Too Many"), true, "room again")
+    eq(GK.char.trackedGuilds["one too many"].name, "One Too Many", "kept under the lower-case name")
+end)
+
+controlled("death note guilds: members in sight warn once for the guild, naming them, and again only after a minute", function()
+    local GK, S = sightBoot()
+    GK.TrackGuild("crimson fang")
+    sight(GK, S, "mouseover", KARI, "Crimson Fang")
+    sight(GK, S, "target", EDVARD, "Crimson Fang")
+    eq(#S.warns, 0, "it waits a moment for the rest of a group")
+    W.advance(2)
+    eq(#S.warns, 1, "one warning for both")
+    eq(S.warns[1], "Death Note: <Crimson Fang> near: Edvard and Kari")
+    W.advance(10)
+    GK.See("mouseover")
+    W.advance(3)
+    eq(#S.warns, 1, "the same guild within the minute: nothing")
+    W.advance(60)
+    GK.See("mouseover")
+    W.advance(2)
+    eq(#S.warns, 2, "a minute on, again")
+    eq(S.warns[2], "Death Note: <Crimson Fang> near: Kari")
+    eq(GK.TrackedGuilds()[1].name, "Crimson Fang", "the game's spelling takes the typed one's place")
+end, {
+    { "the minute", "if g.due or (g.at and now - g.at < GUILD_GAP) then return end", "if g.due then return end", "Core/Sightings.lua" },
+    { "the warning", 'elseif #names > 0 and GK.IsGuildTracked(guild) then', 'elseif false then', "Core/Sightings.lua" },
+    { "the spelling", "    if not (g and g.name ~= name) then return end\n", "    if true then return end\n", "Core/Sightings.lua" },
+})
+
+controlled("death note guilds: a member of one has the eye, a player of another guild has not", function()
+    local GK, S = sightBoot()
+    GK.TrackGuild("crimson fang")
+    sight(GK, S, "mouseover", KARI, "Crimson Fang")
+    eq(GK.EyeOn("mouseover"), true)
+    sight(GK, S, "party1", GAERD, "Blue Fang")
+    eq(GK.EyeOn("party1"), false, "another guild")
+    sight(GK, S, "party2", GANK, nil)
+    eq(GK.EyeOn("party2"), false, "no guild at all")
+    GK.UntrackGuild("crimson fang")
+    eq(GK.EyeOn("mouseover"), false, "off the list: no eye")
+end, {
+    { "the eye", "(TrackedOf(key, seen[key]) ~= nil or InTrackedGuild(key))", "(TrackedOf(key, seen[key]) ~= nil)", "Core/Sightings.lua" },
+    { "the list gate", "if not ((list and next(list)) or GK.AnyGuildTracked()) then return false end", "if not (list and next(list)) then return false end", "Core/Sightings.lua" },
+})
+
+controlled("death note guilds: an enemy's guild is read only while a guild is tracked or on watch", function()
+    local GK, S = sightBoot()
+    sight(GK, S, "mouseover", KARI, "Crimson Fang")
+    eq(S.reads, 0, "nothing tracked, nothing on watch: the game is not asked")
+    eq(GK.Seen(KARI).g, nil)
+    GK.TrackGuild("crimson fang")
+    eq(GK.AnyGuildWatched(), false, "no officer's watch")
+    GK.See("mouseover")
+    eq(S.reads, 1, "asked once a guild is tracked")
+    eq(GK.Seen(KARI).g, "Crimson Fang")
+    GK.UntrackGuild("crimson fang")
+    GK.See("mouseover")
+    eq(S.reads, 1, "and no more when it is off again")
+end, {
+    { "the gate", "if officer or GK.AnyGuildTracked() then", "if officer then", "Core/Sightings.lua" },
+})
+
+test("death note guilds: a guild that is also the officer's watch warns once, in the officer's words, naming everyone", function()
+    local GK, S = sightBoot()
+    GK.Store().watch = { name = "Crimson Fang", by = KARI, ts = B }
+    GK.TrackGuild("Crimson Fang")
+    GK.Track({ key = GANK })
+    W.advance(11)                        -- a name just written in is quiet for ten seconds
+    sight(GK, S, "mouseover", KARI, "Crimson Fang")
+    sight(GK, S, "target", GANK, "Crimson Fang")
+    W.advance(2)
+    local near = {}
+    for _, text in ipairs(S.warns) do
+        if text:find("near:", 1, true) then near[#near + 1] = text end
+    end
+    eq(#near, 1, "one guild warning, not two")
+    eq(near[1], "<Crimson Fang> near: Gank Master and Kari", "the watch's line, with everyone in it")
+end)
+
+controlled("death note guilds: a player on the Death Note warns for themselves and is left out of the guild's line", function()
+    local GK, S = sightBoot()
+    GK.TrackGuild("Crimson Fang")
+    GK.Track({ key = GANK })
+    W.advance(11)
+    sight(GK, S, "mouseover", KARI, "Crimson Fang")
+    sight(GK, S, "target", GANK, "Crimson Fang")
+    W.advance(2)
+    eq(#S.warns, 2)
+    local said = table.concat(S.warns, "|")
+    assert(said:find("Death Note: Gank Master is near!", 1, true), said)
+    assert(said:find("Death Note: <Crimson Fang> near: Kari", 1, true), said)
+    assert(not said:find("Kari and Gank", 1, true) and not said:find("Gank Master and", 1, true), said)
+end, {
+    { "left out", "and not TrackedOf(key, s) and not GK.OrderOn(key, s.guid) then", "then", "Core/Sightings.lua" },
+})
+
+test("death note guilds: with One Death Note on, the shared list is the one used, and each side keeps its own", function()
+    local GK = sightBoot()
+    GK.TrackGuild("Blue Fang")                              -- this character's own
+    GK.db.deathNoteShared = true
+    eq(GK.IsGuildTracked("Blue Fang"), false, "the shared list is another list")
+    eq(GK.TrackGuild("Crimson Fang"), true)
+    eq(GK.db.deathNoteGuilds.Alliance["crimson fang"].name, "Crimson Fang", "kept under this side")
+    eq(GK.char.trackedGuilds["crimson fang"], nil, "not in this character's own")
+    eq(GK.IsGuildTracked("crimson fang"), true)
+    GK.db.deathNoteShared = false
+    eq(GK.IsGuildTracked("crimson fang"), false, "off again: each character's own")
+    eq(GK.IsGuildTracked("blue fang"), true)
+    -- the own list joins the shared one when the box is ticked (GK.JoinDeathNote)
+    GK.db.deathNoteShared, GK.db.deathNoteTick = true, 1
+    GK.JoinDeathNote()
+    eq(GK.IsGuildTracked("blue fang"), true, "joined")
+    eq(GK.IsGuildTracked("crimson fang"), true, "and the shared one's kept")
+    eq(#GK.TrackedGuilds(), 2)
+    eq(GK.char.trackedGuilds["blue fang"] ~= nil, true, "the own list is as it was")
+    -- the other side has none of it
+    local H = sightBoot({ faction = "Horde", db = GK.db })
+    eq(H.IsGuildTracked("crimson fang"), false)
+end)
+
+test("death note guilds: a damaged saved list is data - wrong types are no guilds and raise nothing", function()
+    local GK = sightBoot()
+    GK.char.trackedGuilds = "oops"
+    eq(#GK.TrackedGuilds(), 0)
+    eq(GK.IsGuildTracked("Blue Fang"), false)
+    eq(GK.AnyGuildTracked(), false)
+    eq(GK.TrackGuild("Blue Fang"), true, "a list that is not a table is replaced when one is written")
+    eq(GK.IsGuildTracked("Blue Fang"), true)
+    GK.char.trackedGuilds = { [5] = { name = "Number Key" }, str = 7, bad = { name = 12 }, worse = { name = {} },
+        [""] = false, red = { name = "|cffff0000Red Fang|r", t = "soon" }, ["blue fang"] = { name = "Blue Fang" } }
+    GK.TrackedChanged()
+    local names = {}
+    for _, g in ipairs(GK.TrackedGuilds()) do names[#names + 1] = g.name end
+    eq(table.concat(names, ","), "/cffff0000Red Fang/r,Blue Fang", "only the two with a text for a name, the escape neutralised")
+    eq(GK.IsGuildTracked("Number Key"), false)
+    eq(GK.UntrackGuild("Blue Fang"), true)
+    -- the shared side too
+    GK.db.deathNoteShared, GK.db.deathNoteGuilds = true, "oops"
+    eq(#GK.TrackedGuilds(), 0)
+    GK.db.deathNoteGuilds = { Alliance = 5 }
+    GK.TrackedChanged()
+    eq(GK.IsGuildTracked("x"), false)
+    eq(GK.TrackGuild("Blue Fang"), true)
+    eq(GK.db.deathNoteGuilds.Alliance["blue fang"].name, "Blue Fang")
+end)
+
+test("death note guilds: the picker offers the guilds seen lately, not the ones already on the Death Note", function()
+    local GK, S = sightBoot()
+    W.loadFile("UI/Pick.lua", GK)
+    GK.Ago = function() return "just now" end                     -- Letters.lua's, not loaded here
+    GK.TrackGuild("Blue Fang")
+    sight(GK, S, "mouseover", KARI, "Crimson Fang")
+    sight(GK, S, "target", GAERD, "Blue Fang")
+    local guilds = {}
+    for _, r in ipairs(GK.PickRows("trackguild", "")) do
+        if r.t then guilds[#guilds + 1] = r.t.guild end
+    end
+    eq(table.concat(guilds, ","), "Crimson Fang", "Blue Fang is on it already")
+    guilds = {}
+    for _, r in ipairs(GK.PickRows("trackguild", "red moon")) do
+        if r.t then guilds[#guilds + 1] = r.t.guild end
+    end
+    eq(table.concat(guilds, ","), "red moon", "a name typed in")
+    guilds = {}
+    for _, r in ipairs(GK.PickRows("trackguild", "blue fang")) do
+        if r.t then guilds[#guilds + 1] = r.t.guild end
+    end
+    eq(#guilds, 0, "typing one already on it offers nothing")
+end)
+
+test("death note page: a guild is a row of its own under the players, with a card whose Remove asks twice", function()
+    local GK = bootLedger()
+    W.loadFile("Core/Sightings.lua", GK)
+    GK.char.tracked = GK.char.tracked or {}
+    _G.GetGuildInfo = function() return OUR_GUILD end
+    local def = page(GK, "Death Note")
+    eq(def.add.kind, "track")
+    eq(def.add2.kind, "trackguild", "a button of its own beside Add someone")
+    eq(def.add2.text, "Add a guild")
+    local items, empty = def.items()
+    eq(#items, 0)
+    assert(empty:find("guild", 1, true), "the empty page speaks of guilds: " .. empty)
+    GK.TrackGuild("crimson fang")
+    items = def.items()
+    eq(#items, 1)
+    eq(items[1].name, "<crimson fang>")
+    eq(items[1].key, "gd:crimson fang")
+    assert(items[1].sub:find("added", 1, true), items[1].sub)
+    GK.Track({ key = GANK })
+    items = def.items()
+    eq(#items, 3, "the player, a heading, the guild")
+    eq(items[1].key, "t:" .. GANK)
+    eq(items[2].header, true)
+    eq(items[3].key, "gd:crimson fang")
+    local card = items[3].select.make()
+    eq(card.title, "<crimson fang>")
+    eq(card.buttons[1][1], "Remove from list")
+    card.buttons[1][2]()
+    eq(GK.IsGuildTracked("crimson fang"), true, "the first click only readies it")
+    card = items[3].select.make()
+    eq(card.buttons[1][1], "Really remove?")
+    card.buttons[1][2]()
+    eq(GK.IsGuildTracked("crimson fang"), false, "the second takes it off")
+    eq(#def.items(), 1)
+end)
+
+test("the right-click menu: Add their guild to Death Note, and Remove it; not your own guild, not with the line off", function()
+    local GK = bootLedger()
+    W.loadFile("Core/Sightings.lua", GK)
+    GK.char.tracked = GK.char.tracked or {}
+    local menus = {}
+    _G.Menu = { ModifyMenu = function(tag, fn) menus[tag] = fn end }
+    GK.StartProfiles()
+    local theirs = "Crimson Fang"
+    _G.GetGuildInfo = function(unit) return unit == "player" and OUR_GUILD or theirs end
+    GK.ReadUnit = function() return { key = GANK } end
+    GK.InWorld = function() return true end
+    GK.PostLabel = function() return "Post a kill order" end
+    local function menu()
+        local root = fakeNode("root")
+        menus["MENU_UNIT_ENEMY_PLAYER"](nil, root, { unit = "mouseover" })
+        return root
+    end
+    assert(kid(menu(), "Add their guild to Death Note"), labels(menu()))
+    kid(menu(), "Add their guild to Death Note").fn()
+    eq(GK.IsGuildTracked("Crimson Fang"), true)
+    assert(kid(menu(), "Remove their guild from Death Note"), labels(menu()))
+    eq(kid(menu(), "Add their guild to Death Note"), nil)
+    kid(menu(), "Remove their guild from Death Note").fn()
+    eq(GK.IsGuildTracked("Crimson Fang"), false)
+    GK.db.menuDeathNoteGuild = false
+    eq(kid(menu(), "Add their guild to Death Note"), nil, "its own box in Settings turns it off")
+    GK.db.menuDeathNoteGuild = true
+    theirs = OUR_GUILD
+    eq(kid(menu(), "Add their guild to Death Note"), nil, "a guildie's guild is no enemy's")
+    theirs = nil
+    eq(kid(menu(), "Add their guild to Death Note"), nil, "no guild, no line")
+end)
 
 say(("\n%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

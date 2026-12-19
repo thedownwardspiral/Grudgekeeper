@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Guilds on your Death Note.** Put a whole enemy guild on your Death Note, with **Add a guild** on its page or **Add their guild to Death Note** when you right-click one of their players (a box for it under Settings > Right-click menu). Anyone of theirs near wears the eye over their nameplate, and one warning names who is near, at most once a minute. A guild is a row of its own in the list, up to 50. Never shared with anyone.
+
 ## 1.18.0
 
 - **Kill orders with gold.** A guild kill order with gold on it now stays up until the target dies. Without gold, it still runs out after 7 days.

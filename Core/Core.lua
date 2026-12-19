@@ -130,7 +130,7 @@ local defaults = {
     minimap = {},            -- LibDBIcon's own record: where the button sits, whether it is hidden
     mapPins = true,          -- where an order's target was last seen, on the world map
     -- our lines in the game's right-click menu on a player, each its own (Settings, Right-click menu, GK.MENU_LINES)
-    menuFile = true, menuOrder = true, menuDeathNote = true, menuGuild = true,
+    menuFile = true, menuOrder = true, menuDeathNote = true, menuDeathNoteGuild = true, menuGuild = true,
     menuProfile = true, menuShame = true, menuKudos = true, menuNotes = true,
     inspectTab = true,       -- a tab of ours on the game's Inspect window: a guildie's record, an enemy's poster
     sortBy = {},             -- [ledger page name] = the column heading its rows are sorted by (none: the page's own order)
@@ -248,8 +248,8 @@ function GK.SharesOutside() return GK.db.shareOutside ~= false and GK.Mode() ~= 
 -- The right-click menu's lines, each on or off (Settings, Right-click menu, 2026-11-24): "legg til settings for hva du
 -- ønsker å se ved dropdown på enemies og friendlies. kanskje noen bare vil se KoS eller Shame osv" (the owner). One
 -- box was every line until then. An enemy's four (Profile.lua), then a friendly player's (Profile.lua, NotesUI.lua).
-GK.MENU_LINES = { "menuFile", "menuOrder", "menuDeathNote", "menuGuild", "menuProfile", "menuShame", "menuKudos",
-    "menuNotes" }
+GK.MENU_LINES = { "menuFile", "menuOrder", "menuDeathNote", "menuDeathNoteGuild", "menuGuild", "menuProfile",
+    "menuShame", "menuKudos", "menuNotes" }
 
 --- Whether this line of ours goes in the game's right-click menu.
 function GK.MenuLine(key) return GK.db ~= nil and GK.db[key] ~= false end

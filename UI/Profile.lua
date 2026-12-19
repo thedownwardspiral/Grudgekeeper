@@ -935,10 +935,21 @@ local function OnEnemyMenu(_, root, ctx)
             if on then GK.Untrack(t.key) else GK.OpenDeathNote(t) end
         end)
     end
+    local ok, guild = pcall(GetGuildInfo, unit)
+    local named = ok and not GK.Secret(guild) and type(guild) == "string" and guild ~= ""
+    -- Their whole guild on your Death Note (Sightings.lua): yours alone, and the spelling comes from the game.
+    -- Not for your own guild: a guildie is no enemy, and the menu's own lines are for enemies.
+    if named and GK.IsGuildTracked and GK.MenuLine("menuDeathNoteGuild") then
+        local on = GK.IsGuildTracked(guild)
+        if on or not GK.SameGuild(guild, (GetGuildInfo("player"))) then
+            Line(on and "Remove their guild from Death Note" or "Add their guild to Death Note", function()
+                if on then GK.UntrackGuild(guild) else GK.TrackGuildSaying(guild) end
+            end)
+        end
+    end
     -- Their guild on watch, or off it, for an officer (Notes.lua): the right spelling comes from the game,
     -- which typing one wouldn't. One guild at a time, so the line says which it replaces.
-    local ok, guild = pcall(GetGuildInfo, unit)
-    if ok and not GK.Secret(guild) and type(guild) == "string" and guild ~= "" and GK.CanWatchGuild
+    if named and GK.CanWatchGuild
         and GK.CanWatchGuild() and GK.MenuLine("menuGuild") then
         local current = GK.WatchedGuild()
         local same = GK.SameGuild(current, guild)        -- the one on watch, if typed in another case

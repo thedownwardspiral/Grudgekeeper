@@ -190,6 +190,7 @@ local function Fact(label, value, open) return { kind = "fact", label = label, v
 --- Words of the page's own, in the quiet grey.
 local function Note(text) return { kind = "note", text = text } end
 --- Two settings on or off side by side, each with its words: the right-click menu's, an enemy's and a friend's.
+--- right: nil where a column has one line more than the other (the enemy's five against a friendly player's four).
 local function Pair(left, right) return { kind = "pair", left = left, right = right } end
 
 --- A moment's sound box: locked, unticked and grey while its page's Play sounds is off, or while it doesn't show.
@@ -589,8 +590,9 @@ function GK.SettingsChapters()
                 Check("menuShame", "Shame", "Add them to Shame with a tag.")),
             Pair(Check("menuDeathNote", "Death Note", "Add or remove them."),
                 Check("menuKudos", "Kudos", "Give them Kudos with a tag.")),
-            Pair(Check("menuGuild", "Track their guild", "For officers: track their whole guild."),
+            Pair(Check("menuDeathNoteGuild", "Death Note guild", "Add or remove their whole guild."),
                 Check("menuNotes", "Their notes", "When someone wrote about them.")),
+            Pair(Check("menuGuild", "Track their guild", "For officers: track their whole guild.")),
             Ruled(),
             Note("Unticked options are left out of the menu. Nothing is added in dungeons, raids and battlegrounds, "
                 .. "so the game's raid markers keep working."),
@@ -706,7 +708,7 @@ function GK.SearchSettings(text, chapters)
                 hit(ci, ri, head, r)
             elseif r.kind == "pair" then
                 hit(ci, ri, r.left.label, r.left)
-                hit(ci, ri, r.right.label, r.right)
+                if r.right then hit(ci, ri, r.right.label, r.right) end
             elseif r.label and r.label ~= "" and (r.kind == "check" or r.kind == "line" or r.kind == "fact"
                     or r.kind == "hidden" or r.kind == "button") then
                 hit(ci, ri, r.label, r)
@@ -966,11 +968,13 @@ local function PairRow(parent, y, r)
     f:SetPoint("TOPLEFT", 0, -y)
     f.left = TickBox(f, r.left, PAIR_X - 4, height)
     f.left:SetPoint("TOPLEFT", 0, 0)
-    f.right = TickBox(f, r.right, PAGE_W - PAIR_X, height)
-    f.right:SetPoint("TOPLEFT", PAIR_X, 0)
+    if r.right then
+        f.right = TickBox(f, r.right, PAGE_W - PAIR_X, height)
+        f.right:SetPoint("TOPLEFT", PAIR_X, 0)
+    end
     function f:Refresh()
         self.left:Refresh()
-        self.right:Refresh()
+        if self.right then self.right:Refresh() end
     end
     return f, height
 end

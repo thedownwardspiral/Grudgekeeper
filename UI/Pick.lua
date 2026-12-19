@@ -32,6 +32,10 @@ local KINDS = {
     guild = { title = "Which guild do we track?", guild = true, hint = "Type the guild's name",
         none = "Type the guild's name as the game shows it, in any case: the game's own spelling takes its "
             .. "place when one of theirs is seen." },
+    -- a guild for your own Death Note (Sightings.lua, GK.TrackGuild): the same rows, yours alone
+    trackguild = { title = "Add a guild to Death Note", guild = true, personal = true, hint = "Type the guild's name",
+        none = "Type the guild's name as the game shows it, in any case: the game's own spelling takes its "
+            .. "place when one of theirs is seen. Their right-click menu adds it with the right spelling." },
 }
 local HINT = "Type a name, or pick one"
 local NONE = "Nobody to suggest yet. Type their name: first name and surname, as the game shows it."
@@ -193,12 +197,14 @@ end
 --- The rows for a guild to watch: the enemy guilds seen lately, but the one on watch - their guilds are
 --- read only while one is (Sightings.lua), so these come when one takes another's place - and the name
 --- as typed: first when no guild seen has it in its name, last when one does.
-local function GuildRows(text)
+local function GuildRows(text, personal)
     local raw = strtrim(text or "")
     local find = GK.Lower(raw)
     local guilds, order = {}, {}
     for _, s in ipairs(GK.SeenList()) do                 -- the latest first
-        local g = type(s.g) == "string" and s.g ~= "" and not GK.IsGuildWatched(s.g) and s.g
+        -- the officer's list leaves out the guild on watch, the Death Note's the guilds already on it
+        local g = type(s.g) == "string" and s.g ~= ""
+            and not (personal and GK.IsGuildTracked(s.g) or not personal and GK.IsGuildWatched(s.g)) and s.g
         if g then
             if not guilds[g] then
                 guilds[g] = { n = 0, t = s.t, z = s.z }
@@ -219,7 +225,7 @@ local function GuildRows(text)
         end
     end
     local typed = find ~= "" and GK.ValidGuildName(raw)
-    if typed and not have[GK.Lower(typed)] then
+    if typed and not have[GK.Lower(typed)] and not (personal and GK.IsGuildTracked(typed)) then
         table.insert(out, next(have) and #out + 1 or 1, { t = { guild = typed }, why = "as you wrote it", typed = true })
     end
     return out
@@ -229,7 +235,7 @@ end
 --- record of who does (the guild's notes, the leaderboard's names on an enemy kind, your grudges), and
 --- the name as typed when it is nobody's. Without typing, the suggestions.
 function GK.PickRows(kind, text)
-    if KINDS[kind] and KINDS[kind].guild then return GuildRows(text) end
+    if KINDS[kind] and KINDS[kind].guild then return GuildRows(text, KINDS[kind].personal) end
     local rows = Suggestions(kind)
     -- in any case, Cyrillic and ø included: string.lower knows a to z only (GK.Lower)
     text = GK.Lower(strtrim(text or ""))
@@ -299,7 +305,9 @@ local function Pick(r)
         return Choose(r.t)
     end
     frame:Hide()
-    if r.t.guild then
+    if r.t.guild and KINDS[kind].personal then
+        GK.TrackGuildSaying(r.t.guild)               -- on the Death Note page, where it shows
+    elseif r.t.guild then
         -- on Grudges' Versus, where it shows
         if GK.WatchGuild(r.t.guild, true) then GK.OpenLedgerView("Grudges", "guild")
         else print(GK.TAG .. ": only an officer or the guild master can track a guild.") end
