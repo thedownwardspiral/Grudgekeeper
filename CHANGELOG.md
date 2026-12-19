@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **War Map.** Names written in Cyrillic now show on the banners, on the map and in the list beside it.
+
 ## 1.18.0
 
 - **Kill orders with gold.** A guild kill order with gold on it now stays up until the target dies. Without gold, it still runs out after 7 days.

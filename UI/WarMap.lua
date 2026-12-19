@@ -143,7 +143,9 @@ local YOU = GK.WAR_YOU
 --- A guildmate's name as shown, or "You".
 local function WhoName(who) return who == YOU and "You" or GK.Show(who) end
 --- Their first name, for a banner: "Kari", or "You".
-local function FirstName(who) return who == YOU and "You" or (WhoName(who):match("^(%S+)") or WhoName(who)) end
+--- The first word up to a plain space: %S follows the locale, and under Latin-1 it ends a Cyrillic name at the 0xA0
+--- inside "Р" (GK.SameName's note), so "Рома" came out one broken byte.
+local function FirstName(who) return who == YOU and "You" or (WhoName(who):match("^([^ ]+)") or WhoName(who)) end
 
 --- A guildmate's class: what they said with their ground, else their row on the leaderboard. On Public, what they said
 --- with their count first.
@@ -432,7 +434,8 @@ local function PlaceBanner(n, text, x, y, fs, col, dim)
         b.text:SetWordWrap(false)
         banners[n] = b
     end
-    b.text:SetFont(TEXT_FONT, fs, "")
+    -- in a family, so a name in Cyrillic shows (GK.SetFont); a whole size, so a zoom makes no family of its own
+    GK.SetFont(b.text, TEXT_FONT, math.floor(fs + 0.5))
     b.text:SetText(text)
     BannerInk(b.text, col)
     local fh = fs * 1.6
@@ -909,7 +912,7 @@ local function LayZones(list, full)
         local nr = c.nr * cam.k
         if full then                                 -- the name stays where it is as the zone rises
             local fs = Clamp(nr * 0.25, 9, 12)
-            c.label:SetFont(TEXT_FONT, fs, onArt and "OUTLINE" or "")
+            GK.SetFont(c.label, TEXT_FONT, math.floor(fs + 0.5), onArt and "OUTLINE" or "")   -- a family, as a banner
             if onArt then
                 c.label:SetTextColor(1, 0.96, 0.84)
             else
@@ -1486,7 +1489,7 @@ end
 
 --- Row's banner b with text on it in col (0 to 255), its left end at x, at most w across.
 local function ShowBanner(b, row, x, text, col, w)
-    b.text:SetFont(TEXT_FONT, BANNER_FS, "")
+    GK.SetFont(b.text, TEXT_FONT, BANNER_FS)            -- a family: a name in Cyrillic shows
     b.text:SetText(text)
     BannerInk(b.text, col)
     local fh = math.floor(BANNER_FS * 1.6 + 0.5)
