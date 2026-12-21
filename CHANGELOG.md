@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Always show surnames.** A new box under Settings > Appearance shows players' first name and surname in Grudgekeeper, even with the game's own surname option off.
+
 ## 1.18.0
 
 - **Kill orders with gold.** A guild kill order with gold on it now stays up until the target dies. Without gold, it still runs out after 7 days.

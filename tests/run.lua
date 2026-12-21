@@ -5316,7 +5316,7 @@ test("settings: Quick setup first, nine chapters in two groups, and every saved 
         minimap = "Buttons & tabs", menuFile = "Right-click menu", menuOrder = "Right-click menu",
         menuDeathNote = "Right-click menu", menuGuild = "Right-click menu", menuProfile = "Right-click menu",
         menuShame = "Right-click menu", menuKudos = "Right-click menu", menuNotes = "Right-click menu",
-        look = "Appearance", oldPortraits = "Appearance", shotFulfil = "Appearance", shotEveryKill = "Appearance",
+        look = "Appearance", oldPortraits = "Appearance", fullNames = "Appearance", shotFulfil = "Appearance", shotEveryKill = "Appearance",
         windowScale = "Appearance" }
     for key, chapter in pairs(where) do
         local _, ch = Find(key)
@@ -10030,6 +10030,26 @@ controlled("war map: a log row from before the record counts, once", function()
 end, {
     { "older rows read", "and e.t < w.since then", "and e.t < 0 then", "Core/WarRecord.lua" },
     { "only fights", '(e.k == "K" or e.k == "A" or e.k == "D")', "true", "Core/WarRecord.lua" },
+})
+
+-- Always show surnames (Settings, Appearance): with the game's Show Surnames off, LIB.ShortName gives the first name
+-- alone; the box keeps the surname. Fails without it: "Pølse" where "Pølse Hans" is asked for.
+controlled("names: Always show surnames keeps the surname the game's own setting would drop", function()
+    local GK, LIB = boot()
+    local short, amb = LIB.ShortName, _G.Ambiguate
+    LIB.ShortName = function(full) return (full or "?"):gsub("%-[^%-]*$", ""):match("^(%S+)") end   -- the game's off
+    _G.Ambiguate = function(full) return (full:gsub("%-[^%-]*$", "")) end
+    local ok, err = pcall(function()
+        eq(GK.db.fullNames, false, "off to begin with: the game's own setting decides")
+        eq(GK.Show("Pølse Hans"), "Pølse", "the game's setting")
+        GK.db.fullNames = true
+        eq(GK.Show("Pølse Hans"), "Pølse Hans", "the box")
+        eq(GK.Show("Kari"), "Kari", "a name kept without a surname stays as it is")
+    end)
+    LIB.ShortName, _G.Ambiguate = short, amb
+    assert(ok, err)
+end, {
+    { "the box", '    if GK.db and GK.db.fullNames then return Ambiguate(name, "none") end\n', "", "Core/Core.lua" },
 })
 
 say(("\n%d passed, %d failed"):format(passed, failed))
