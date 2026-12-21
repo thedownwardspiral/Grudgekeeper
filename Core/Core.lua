@@ -125,7 +125,6 @@ local defaults = {
     sound = true,            -- the ledger's and the letters' own sounds (GK.Sound; Settings, Appearance)
     oldPortraits = true,     -- race faces from the old character-creation screen, not today's race icons (GK.SetPortrait);
                              -- on by default, whichever skin (the owner, 2026-11-11)
-    fullNames = false,       -- first name and surname everywhere, whatever the game's own Show Surnames (GK.Show)
     tooltip = true,          -- one line on an enemy player's tooltip: your history with them
     guildButton = true,      -- a Grudgekeeper tab among the guild window's own (GuildTab.lua)
     minimap = {},            -- LibDBIcon's own record: where the button sits, whether it is hidden
@@ -584,12 +583,7 @@ function GK.Show(key)
     -- ("CAMWOWEU5Realm2PvP"), which means nothing to anyone reading it ("nemesis viser spiller med
     -- realmnavn bak. det trengs ikke. bare fornavn etternavn", the owner, 2026-11-07). LIB.ShortName drops
     -- only our own realm; a guildie on another wrote the name with theirs. No name has a "-" in it.
-    local name = key:match("^(.-)%-[^%-]*$") or key
-    -- LIB.ShortName drops the surname while the game's own Show Surnames is off. Always show surnames (Settings,
-    -- Appearance) keeps it: a player wanted "the first and last name of a player displayed" (2026-12-19). A key
-    -- kept without a surname (typed, or from the death recap) still shows the first name alone.
-    if GK.db and GK.db.fullNames then return Ambiguate(name, "none") end
-    return LIB.ShortName(name)
+    return LIB.ShortName(key:match("^(.-)%-[^%-]*$") or key)
 end
 
 --- "Name-Realm" from a name and a realm the client gave us (GetPlayerInfoByGUID).
