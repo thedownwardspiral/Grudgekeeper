@@ -10193,7 +10193,151 @@ controlled("death note guilds: a player on the Death Note warns for themselves a
     assert(said:find("Death Note: <Crimson Fang> near: Kari", 1, true), said)
     assert(not said:find("Kari and Gank", 1, true) and not said:find("Gank Master and", 1, true), said)
 end, {
-    { "left out", "and not TrackedOf(key, s) and not GK.OrderOn(key, s.guid) then", "then", "Core/Sightings.lua" },
+    { "left out", "and not TrackedOf(key, s) then trackedGuild = guild end", "then trackedGuild = guild end", "Core/Sightings.lua" },
+})
+
+-- Review of #116: the cases below fail on bce23dd, each as its controls put the old rule back.
+
+--- Nameplates for the marks (Mark in Sightings.lua): S.eye[unit] is true while the eye is over that unit's plate.
+--- Returns a function that puts the game's own globals back.
+local function withPlates(S)
+    local cf, np = _G.CreateFrame, _G.C_NamePlate
+    S.eye, S.platesOf = {}, {}
+    _G.C_NamePlate = { GetNamePlateForUnit = function(unit)
+        S.platesOf[unit] = S.platesOf[unit] or { unit = unit, GetFrameLevel = function() return 1 end }
+        return S.platesOf[unit]
+    end }
+    _G.CreateFrame = function(_, _, plate)
+        local f = { plate = plate }
+        function f.SetSize() end
+        function f.EnableMouse() end
+        function f.SetPoint() end
+        function f.SetFrameLevel() end
+        function f.CreateTexture()
+            return { SetAllPoints = function() end, SetTexture = function(_, path) f.path = path end }
+        end
+        function f.Show() S.eye[plate.unit] = (f.path or ""):find("eye", 1, true) ~= nil end
+        function f.Hide() S.eye[plate.unit] = false end
+        return f
+    end
+    return function() _G.CreateFrame, _G.C_NamePlate = cf, np end
+end
+
+controlled("death note guilds: One Death Note unticked takes the shared list's eyes off the plates at once", function()
+    local GK, S = sightBoot()
+    local restore = withPlates(S)
+    local ok, err = pcall(function()
+        GK.StartSightings()
+        GK.db.deathNoteShared = true
+        GK.TrackGuild("Crimson Fang")                       -- on the shared list only
+        GK.Track({ key = GANK })
+        S.units.nameplate1, S.guilds[KARI] = KARI, "Crimson Fang"
+        S.units.nameplate2 = GANK
+        W.LIB.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+        W.LIB.fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+        eq(S.eye.nameplate1, true, "a member of a guild on the shared list")
+        eq(S.eye.nameplate2, true, "a player on the shared list")
+        GK.Changed()                                        -- the marks looked over once, as after any change
+        W.advance(1)
+        eq(S.eye.nameplate1, true)
+        GK.db.deathNoteShared = false                       -- as the box does: GK.Changed, and the marks hear of it
+        GK.Changed()
+        W.advance(1)
+        eq(S.eye.nameplate1, false, "this character's own list has no guild: no eye")
+        eq(S.eye.nameplate2, false, "nor this player")
+    end)
+    restore()
+    assert(ok, err)
+end, {
+    { "the list in use", "    GK.TrackedList()\n    if version == marksVersion", "    if version == marksVersion",
+      "Core/Sightings.lua" },
+})
+
+controlled("death note guilds: two guilds in sight in the same moment are one warning, not one over the other", function()
+    local GK, S = sightBoot()
+    GK.TrackGuild("Crimson Fang")
+    GK.TrackGuild("Blue Fang")
+    sight(GK, S, "mouseover", KARI, "Crimson Fang")
+    W.advance(1)
+    sight(GK, S, "target", EDVARD, "Blue Fang")         -- within the first one's gather
+    W.advance(1)
+    eq(#S.warns, 1, "one line for both")
+    local said = S.warns[1]
+    assert(said:find("Death Note: <Crimson Fang> near: Kari", 1, true), said)
+    assert(said:find("Death Note: <Blue Fang> near: Edvard", 1, true), said)
+    W.advance(5)
+    eq(#S.warns, 1, "and nothing after it")
+    W.advance(60)
+    sight(GK, S, "target", EDVARD, "Blue Fang")
+    W.advance(2)
+    eq(S.warns[2], "Death Note: <Blue Fang> near: Edvard", "a guild alone, a minute on: its line alone")
+end, {
+    { "one line", 'if #lines > 0 then GK.Warn(table.concat(lines, "; "), true, nil, nil, table.concat(sound)) end',
+      "for _, line in ipairs(lines) do GK.Warn(line, true) end", "Core/Sightings.lua" },
+})
+
+controlled("death note guilds: an order whose warning is off leaves its target in the guild's line", function()
+    local GK, S = sightBoot()
+    GK.SendSighting = function() end                    -- Guild.lua's, not loaded here
+    GK.TrackGuild("Crimson Fang")
+    S.orders[KARI] = { n = KARI, key = "o1", state = "o" }
+    GK.db.alertNear = "off"                             -- Kill order target near: Off
+    sight(GK, S, "mouseover", KARI, "Crimson Fang")
+    W.advance(2)
+    eq(table.concat(S.warns, "|"), "Death Note: <Crimson Fang> near: Kari", "the order says nothing: the guild does")
+    -- with the order's warning on, the order speaks for them and the guild's line is the rest's
+    GK, S = sightBoot()
+    GK.SendSighting = function() end
+    GK.TrackGuild("Crimson Fang")
+    S.orders[KARI] = { n = KARI, key = "o1", state = "o" }
+    GK.db.alertNear = "screen"
+    sight(GK, S, "mouseover", KARI, "Crimson Fang")
+    sight(GK, S, "target", EDVARD, "Crimson Fang")
+    W.advance(2)
+    eq(table.concat(S.warns, "|"), "Kari is near!|Death Note: <Crimson Fang> near: Edvard")
+end, {
+    { "any order", "if trackedGuild and not spoken then", "if trackedGuild and not order then", "Core/Sightings.lua" },
+    { "a loud order", "if trackedGuild and not spoken then", "if trackedGuild then", "Core/Sightings.lua" },
+})
+
+controlled("death note guilds: one the game stops naming a guild for loses its eye and its card after fifteen minutes", function()
+    local GK, S = sightBoot()
+    GK.TrackGuild("Crimson Fang")
+    sight(GK, S, "mouseover", KARI, "Crimson Fang")
+    eq(GK.EyeOn("mouseover"), true)
+    eq(#GK.GuildSeen("Crimson Fang"), 1)
+    S.guilds[KARI] = nil                                -- left the guild: the game names none
+    for _ = 1, 2 do
+        W.advance(5 * 60)
+        GK.See("mouseover")
+    end
+    eq(GK.EyeOn("mouseover"), true, "ten minutes on: no answer is not no guild")
+    for _ = 1, 2 do
+        W.advance(5 * 60)
+        GK.See("mouseover")                             -- in sight all along: their sighting is fresh
+    end
+    eq(GK.EyeOn("mouseover"), false, "twenty minutes on, never named: no eye")
+    eq(#GK.GuildSeen("Crimson Fang"), 0, "and not seen lately on the guild's card")
+    eq(GK.Seen(KARI).g, "Crimson Fang", "the last guild we knew is kept")
+    S.guilds[KARI] = "Crimson Fang"
+    GK.See("mouseover")
+    eq(GK.EyeOn("mouseover"), true, "named again: the eye again")
+end, {
+    { "the time", "if s and s.g and s.gt and GetTime() - s.gt <= SEEN_FOR then return s.g end",
+      "if s and s.g then return s.g end", "Core/Sightings.lua" },
+})
+
+controlled("death note guilds: One Death Note's merge takes no entry the list itself would not count", function()
+    local GK = sightBoot()
+    GK.char.trackedGuilds = { [5] = { name = "Number Key" }, ["red fang"] = { name = "Red Fang" } }
+    eq(GK.IsGuildTracked("Number Key"), false, "not a guild on this character's own list")
+    GK.db.deathNoteShared, GK.db.deathNoteTick = true, 1
+    GK.JoinDeathNote()
+    eq(GK.IsGuildTracked("Red Fang"), true, "joined")
+    eq(GK.IsGuildTracked("Number Key"), false, "and the number key did not come in with it")
+    eq(GK.db.deathNoteGuilds.Alliance["number key"], nil)
+end, {
+    { "the key", 'return type(key) == "string" and type(e) == "table"', 'return type(e) == "table"', "Core/Sightings.lua" },
 })
 
 test("death note guilds: with One Death Note on, the shared list is the one used, and each side keeps its own", function()
