@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- **War Map.** In Guild and Public, a zone someone holds now shows only their banner, so the map is easier to read. Zoom in to see the zone names again, or hold your mouse over a zone.
+- **War Map.** In Guild and Public, a zone someone holds now shows only their banner, so the map is easier to read. Banners no longer pile on top of each other. Zoom in to see the zone names again, or hold your mouse over a zone.
+- **Easiest to take.** In Guild and Public, the colored bar under your zone count is gone. In its place is the zone that's easiest for you to take, and how many kills or assists it needs. Click its name to open it.
 - **Automatic kill orders.** The map pin now shows where you died, not the graveyard you released to. Reported on CurseForge.
 
 ## 1.18.0

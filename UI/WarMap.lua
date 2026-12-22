@@ -337,6 +337,147 @@ local regionLines = {}                           -- the lines round the grounds,
 local banners = {}                               -- the banners, used again: three pieces and the words
 local BANNER, BANNER_CAP = MEDIA .. "warmap_banner", 0.25   -- its ends, the swallowtails: a quarter of the file each
 
+-- Where a banner finds room (Room.Find), and which zone a point of the honeycomb lies in (its cells' index, Room.Index):
+-- in one table and a block of its own, as this file is at Lua's 200 locals.
+local Room = { placed = {} }                     -- placed: where the banners found room, for one zoom and one map: [zone id] = { x, y }
+do
+    local cellAt, cellO = {}, { 0, 0 }           -- [a cell's place, as a number] = { its zone's id, its middle }; the first cell's
+                                                 -- middle
+
+    --- A cell's place as one number: its column, and its half row down (Edges' Key, without making a string).
+    local function CellNum(q, h) return (q + 4096) * 16384 + h + 8192 end
+
+    --- Every cell's place, from the first cell's middle at x0, y0 (Edges).
+    function Room.Index(x0, y0)
+        local r = GK.WarHex.r
+        cellO[1], cellO[2], cellAt = x0, y0, {}
+        for _, c in ipairs(HEX) do
+            for i = 1, #c.cells, 2 do
+                local q = math.floor((c.cells[i] - x0) / (1.5 * r) + 0.5)
+                cellAt[CellNum(q, math.floor((c.cells[i + 1] - y0) / (S3 * r / 2) + 0.5))] = { c.id, c.cells[i], c.cells[i + 1] }
+            end
+        end
+    end
+
+    --- The zone whose hexagon holds a point of the honeycomb, or nil over the sea. Of the cells round it, the one whose
+    --- flat-topped hexagon it lies in: not by the pattern of the first cell's rows, as each continent lies a column apart
+    --- and so on a pattern of its own (133 of 320 cells read as sea that way).
+    local function ZoneIdAt(x, y)
+        local r = GK.WarHex.r
+        local q0 = math.floor((x - cellO[1]) / (1.5 * r))
+        local h0 = math.floor((y - cellO[2]) / (S3 * r / 2))
+        for q = q0, q0 + 1 do
+            for h = h0 - 1, h0 + 2 do
+                local cell = cellAt[CellNum(q, h)]
+                if cell then
+                    local dx, dy = math.abs(x - cell[2]), math.abs(y - cell[3])
+                    if dy <= S3 * r / 2 and dx + dy / S3 <= r then return cell[1] end
+                end
+            end
+        end
+    end
+
+    -- points across a banner, as shares of its width and height: how much of it lies on its own zone
+    local PROBES = { -0.45, 0, -0.22, 0, 0, 0, 0.22, 0, 0.45, 0, 0, -0.4, 0, 0.4 }
+    -- where a banner may stand from a spot, as shares of its width and height: on it, a third to either side, and half
+    -- its height up or down (Deadwind Pass is one cell, so the banners round it need somewhere to go)
+    local NUDGE = { 0, 0, -0.3, 0, 0.3, 0, 0, -0.5, 0, 0.5, -0.3, -0.5, 0.3, -0.5, -0.3, 0.5, 0.3, 0.5 }
+
+    --- How much of a banner at l, t, w, h covers the box o, counting a gap of 2 between them.
+    local function Overlap(l, t, w, h, o)
+        local ix = math.min(l + w, o[1] + o[3]) - math.max(l, o[1]) + 2
+        local iy = math.min(t + h, o[2] + o[4]) - math.max(t, o[2]) + 2
+        return (ix > 0 and iy > 0) and ix * iy or 0
+    end
+
+    --- Where the banners that stand in place of their zone's name find room (the mockup's E: "Bygg E + B", the owner,
+    --- 2026-12-22, after 36 players held all 43 zones and five banners lay in a heap over Westfall, Duskwood and Deadwind
+    --- Pass: "er det enda mer vi kan gjøre for å rydde uten av vi sletter navn osv? navn må jo vises"). Each stays in its
+    --- own zone: on the name's spot, a cell's middle or between two of its cells, or a third of its width to either side.
+    --- Of those, the spot that covers no other banner or name, lies most on its own zone and is nearest the name's spot.
+    --- The zones with the fewest cells pick first, as they have the fewest places; then each picks again twice, now that
+    --- it knows where the others went. Worked out on the screen as it is, kept in the honeycomb's own units: a drag only
+    --- moves them.
+    function Room.Find(free, fixed, rc)
+        local function Under(sx, sy) return ZoneIdAt(cam.x + (sx - W / 2) / cam.k, cam.y + (sy - H / 2) / cam.k) end
+        local r2 = GK.WarHex.r ^ 2
+        local items = {}
+        for _, f in ipairs(free) do
+            local cells, spots = f.c.cells, { f.x0, f.y0 }
+            for i = 1, #cells, 2 do
+                local x, y = ToScreen(cells[i], cells[i + 1])
+                spots[#spots + 1], spots[#spots + 2] = x, y
+                for j = i + 2, #cells, 2 do
+                    local dx, dy = cells[j] - cells[i], cells[j + 1] - cells[i + 1]
+                    if dx * dx + dy * dy < 3.1 * r2 then             -- side by side: the root of 3 radii apart
+                        local mx, my = ToScreen((cells[i] + cells[j]) / 2, (cells[i + 1] + cells[j + 1]) / 2)
+                        spots[#spots + 1], spots[#spots + 2] = mx, my
+                    end
+                end
+            end
+            items[#items + 1] = { f = f, spots = spots, n = #cells }
+        end
+        -- how much a banner at l, t, w, h covers the names and the other banners, stopping once it is past cap
+        local function Cover(l, t, w, h, it, cap)
+            local ov = 0
+            for _, o in ipairs(fixed) do
+                ov = ov + Overlap(l, t, w, h, o)
+                if ov > cap then return ov end
+            end
+            for _, o in ipairs(items) do
+                if o ~= it and o.at then
+                    ov = ov + Overlap(l, t, w, h, o.at)
+                    if ov > cap then return ov end
+                end
+            end
+            return ov
+        end
+        -- Each spot's score, cheapest part first: its distance from the name's spot, then what it covers, then how much of
+        -- it lies off its zone. A spot whose first parts already score worse than the best found is left there (41
+        -- banners took 58 ms each time with every part worked out for every spot).
+        local function Pick(it)
+            local w, h, id = banners[it.f.n].rect[3], banners[it.f.n].rect[4], it.f.c.id
+            local best, bs
+            for s = 1, #it.spots, 2 do
+                for u = 1, #NUDGE, 2 do
+                    local x, y = it.spots[s] + NUDGE[u] * w, it.spots[s + 1] + NUDGE[u + 1] * h
+                    local score = math.sqrt((x - it.f.x0) ^ 2 + (y - it.f.y0) ^ 2) / rc * 0.6
+                    -- its middle on its own zone: on another, it would name that one
+                    if (not bs or score < bs) and Under(x, y) == id then
+                        local l, t = x - w / 2, y - h / 2
+                        score = score + Cover(l, t, w, h, it, bs and (bs - score) * h * h / 40 or math.huge) / (h * h) * 40
+                        if not bs or score < bs then
+                            local off = 0
+                            for p = 1, #PROBES, 2 do
+                                local z = Under(x + PROBES[p] * w, y + PROBES[p + 1] * h)
+                                off = off + (z == id and 0 or z and 1 or 0.3)   -- another zone's ground, or a little for the sea
+                            end
+                            score = score + off / (#PROBES / 2) * 4
+                            if not bs or score < bs then best, bs = { l, t, w, h, x, y }, score end
+                        end
+                    end
+                    if bs == 0 then break end
+                end
+                if bs == 0 then break end                             -- on the name's spot, all on its zone, clear
+            end
+            it.at = best or { it.f.x0 - w / 2, it.f.y0 - h / 2, w, h, it.f.x0, it.f.y0 }   -- no spot of its own: the name's
+        end
+        table.sort(items, function(p, q)
+            if p.n ~= q.n then return p.n < q.n end
+            return p.f.c.id < q.f.c.id
+        end)
+        -- then again only those that still cover something, now that they know where the others went
+        for pass = 1, 3 do
+            for _, it in ipairs(items) do
+                if pass == 1 or Cover(it.at[1], it.at[2], it.at[3], it.at[4], it, 0) > 0 then Pick(it) end
+            end
+        end
+        for _, it in ipairs(items) do
+            Room.placed[it.f.c.id] = { cam.x + (it.at[5] - W / 2) / cam.k, cam.y + (it.at[6] - H / 2) / cam.k }
+        end
+    end
+end
+
 --- Every cell's edges that face another zone or the sea, which zone is across each, and every zone a zone touches.
 local function Edges()
     local r = GK.WarHex.r
@@ -349,6 +490,7 @@ local function Edges()
     for _, c in ipairs(HEX) do
         for i = 1, #c.cells, 2 do at[Key(c.cells[i], c.cells[i + 1])] = c.id end
     end
+    Room.Index(x0, y0)
     for _, c in ipairs(HEX) do
         c.edges, c.near = {}, {}
         for i = 1, #c.cells, 2 do
@@ -448,6 +590,7 @@ local function PlaceBanner(n, text, x, y, fs, col, dim)
     local cap = fh / 2                                   -- the file's ends are 16 across of its 32 down
     local fw = math.max(b.text:GetStringWidth() + fs * 1.8, 2 * cap + 2)
     local left, top = x - fw / 2, y - fh / 2
+    b.rect = { left, top, fw, fh }
     Place(b.left, left, top, cap, fh)
     Place(b.mid, left + cap, top, fw - 2 * cap, fh)
     Place(b.right, left + fw - cap, top, cap, fh)
@@ -463,16 +606,20 @@ local function PlaceBanner(n, text, x, y, fs, col, dim)
     b.words = text
 end
 
---- On each piece of a guildmate's ground, their first name on a banner over the zone nearest its middle, just above that
---- zone's own name, which moves a little down for it; where the name gives way (BannerOnly), on the name's own spot.
---- One banner to a piece, never a letter: "bannerne for hvem som eier
---- sonen [er] vanskelig å lese og inconsistent mtp om det står Y eller You" (the owner, 2026-12-17).
+--- On each piece of a guildmate's ground, their first name on a banner over the zone nearest its middle. Where that
+--- zone's name gives way to it (BannerOnly), on the name's spot, or where it finds room near it (Room); where the name
+--- is shown, just above it, the name moving a little down for it. One banner to a piece, never a letter: "bannerne for
+--- hvem som eier sonen [er] vanskelig å lese og inconsistent mtp om det står Y eller You" (the owner, 2026-12-17).
 local function DrawBanners()
     local n = 0
     if Ground() then
         local rc = GK.WarHex.r * cam.k
         local fs = Clamp(rc * 0.66, 10, 13)
-        local seen = {}
+        local names = 0
+        for _, c in ipairs(HEX) do if c.label:IsShown() then names = names + 1 end end
+        local key = table.concat({ bakes, S.war, S.range, W, H, math.floor(cam.k * 1000 + 0.5), names }, ":")
+        if Room.placed.key ~= key then Room.placed = { key = key } end
+        local seen, free, lifted, fixed = {}, {}, {}, {}
         for _, c0 in ipairs(HEX) do
             local t0 = GHOLD[c0.id]
             local o = t0 and t0.own
@@ -498,14 +645,43 @@ local function DrawBanners()
                     if d < best or (d == best and c.id < mid.id) then mid, best = c, d end
                 end
                 local x, y = mid.lsx, mid.lsy                -- where Draw put its name
-                local ly, lh = y + fs * 0.8 + 1, 0             -- the name and its banner, together on the name's place
-                if mid.label:IsShown() then
-                    lh = mid.label:GetStringHeight() or 0
+                local col, dim = WhoColour(o), S.focus ~= nil and o ~= S.focus
+                n = n + 1
+                if mid.label:IsShown() then                  -- the name and its banner, together on the name's place
+                    local ly = y + fs * 0.8 + 1
+                    local lh = mid.label:GetStringHeight() or 0
                     mid.label:ClearAllPoints()
                     mid.label:SetPoint("CENTER", map, "TOPLEFT", x, -ly)
+                    lifted[mid] = ly
+                    PlaceBanner(n, FirstName(o), x, ly - lh / 2 - 2 - fs * 0.8, fs, col, dim)
+                    fixed[#fixed + 1] = banners[n].rect
+                else
+                    local at = Room.placed[mid.id]
+                    if at then x, y = ToScreen(at[1], at[2]) else y = y - 1 end
+                    PlaceBanner(n, FirstName(o), x, y, fs, col, dim)
+                    if at then
+                        fixed[#fixed + 1] = banners[n].rect
+                    else
+                        free[#free + 1] = { n = n, c = mid, x0 = x, y0 = y, o = o, col = col, dim = dim }
+                    end
                 end
-                n = n + 1
-                PlaceBanner(n, FirstName(o), x, ly - lh / 2 - 2 - fs * 0.8, fs, WhoColour(o), S.focus ~= nil and o ~= S.focus)
+                banners[n].zone = mid.id
+            end
+        end
+        if free[1] then
+            -- the names still shown, where they are now: a banner keeps clear of them
+            for _, c in ipairs(HEX) do
+                if c.label:IsShown() then
+                    local w, h = c.label:GetStringWidth() or 0, c.label:GetStringHeight() or 0
+                    local ly = lifted[c] or c.lsy
+                    fixed[#fixed + 1] = { c.lsx - w / 2, ly - h / 2, w, h }
+                end
+            end
+            Room.Find(free, fixed, rc)
+            for _, f in ipairs(free) do
+                local p = Room.placed[f.c.id]
+                local x, y = ToScreen(p[1], p[2])
+                PlaceBanner(f.n, FirstName(f.o), x, y, fs, f.col, f.dim)
             end
         end
     end
@@ -515,7 +691,7 @@ local function DrawBanners()
         b.mid:Hide()
         b.right:Hide()
         b.text:Hide()
-        b.words = nil
+        b.words, b.zone = nil, nil
     end
 end
 
@@ -1744,20 +1920,28 @@ local function BuildPage()
         b.kind = ({ "K", "D", "A" })[i]
         page.tiles[i] = b
     end
-    -- Guild: your zones of all of them, everyone's share on a bar in their colour, and your place
+    -- Guild and Public: your zones of all of them, the zone you are nearest to taking (a click opens it), and your place
     local g = Box(page)
     g:SetSize(PAGE_W, SCORE_H)
     g.big = BoxLabel(g, BOX.ink, TITLE_FONT, 34)
     g.big:SetPoint("TOPLEFT", PAD, -7)
     g.sub = BoxLabel(g, BOX.ink, TEXT_FONT, 13)
     g.sub:SetPoint("BOTTOMLEFT", g.big, "BOTTOMRIGHT", 6, 5)
-    g.back = g:CreateTexture(nil, "BORDER", nil, 1)
-    g.back:SetSize(PAGE_W - 2 * PAD, 12)
-    g.back:SetPoint("TOPLEFT", PAD, -50)
-    g.back:SetColorTexture(0, 0, 0, 0.45)
-    g.meter = {}
+    g.easy = BoxLabel(g, BOX.ink, TEXT_FONT, 13)
+    g.top, g.line = 47, 17                         -- the first line under the count, and a line
+    g.easy:SetPoint("TOPLEFT", PAD, -g.top)
+    g.easy:SetText("Easiest to take:")
+    g.easyZone = BoxLabel(g, BOX.mine, TEXT_FONT, 13)
+    g.easyZone:SetPoint("LEFT", g.easy, "RIGHT", 4, 0)
+    g.easyBtn = CreateFrame("Button", nil, g)
+    g.easyBtn:SetPoint("TOPLEFT", g.easyZone, "TOPLEFT", -2, 2)
+    g.easyBtn:SetPoint("BOTTOMRIGHT", g.easyZone, "BOTTOMRIGHT", 2, -2)
+    g.easyBtn:SetScript("OnClick", function(self) if self.id then Open(self.id) end end)
+    g.easyBtn:SetScript("OnEnter", function() g.easyZone:SetTextColor(1, 0.95, 0.72) end)
+    g.easyBtn:SetScript("OnLeave", function() g.easyZone:SetTextColor(RGB(BOX.mine)) end)
+    g.need = BoxLabel(g, BOX.faded, TEXT_FONT, 13)
+    g.need:SetPoint("TOPLEFT", PAD, -(g.top + g.line))
     g.chip = BoxLabel(g, BOX.ink, TEXT_FONT, 13)
-    g.chip:SetPoint("TOPLEFT", PAD, -71)
     page.gscore = g
     -- Guild's Most ground: a folder to each who holds ground, their name on the map's banner, yours open; a name picked
     -- opens theirs and lights only their ground (the mockup's C2: "Bygg C2", the owner, 2026-12-18). The folders are the
@@ -1958,26 +2142,43 @@ local function RenderGuild(zone, y)
         g:SetPoint("TOPLEFT", 0, y)
         g.big:SetText(n[YOU] or 0)
         g.sub:SetText("of " .. #HEX .. " zones are yours")
-        local x, full = 0, PAGE_W - 2 * PAD
-        for i, e in ipairs(ground) do
-            local m = g.meter[i]
-            if not m then
-                m = g:CreateTexture(nil, "ARTWORK")
-                m:SetHeight(12)
-                g.meter[i] = m
+        -- under the count, the zone you are nearest to taking and what it takes, where a bar of everyone's share was
+        -- ("den fargestripa ... er litt teit", the owner, 2026-12-22; the mockup's B). Of zones that take as many, the
+        -- one nearest the zone you are in, then by name: early in the month most zones take one, and the first name in
+        -- the book would be everyone's pick.
+        local here = GK.WarSpot and GK.WarZoneOfMap and byId[GK.WarZoneOfMap((GK.WarSpot())) or 0]
+        local easy
+        for _, c in ipairs(HEX) do
+            local t = GHOLD[c.id]
+            if not (t and t.own == YOU) then
+                local need = (t and t.own) and (t.by[t.own] or 0) - (t.by[YOU] or 0) + 1 or 1
+                local d = here and (c.x - here.x) ^ 2 + (c.y - here.y) ^ 2 or 0
+                if not easy or need < easy.need or need == easy.need
+                    and (d < easy.d or d == easy.d and c.shown < easy.c.shown) then
+                    easy = { c = c, need = need, d = d }
+                end
             end
-            local w = full * e.n / #HEX
-            local c = WhoColour(e.who)
-            m:ClearAllPoints()
-            m:SetPoint("TOPLEFT", g.back, "TOPLEFT", x, 0)
-            m:SetWidth(math.max(1, w))
-            m:SetColorTexture(c[1] / 255, c[2] / 255, c[3] / 255, 1)
-            m:Show()
-            x = x + w
         end
-        for i = #ground + 1, #g.meter do g.meter[i]:Hide() end
-        g.chip:SetText(rank and ("You are " .. Ordinal(rank) .. " of " .. #ground) or "No ground yet")
-        y = y - SCORE_H - 9
+        local rows = 0                               -- lines under the count
+        for _, fs in ipairs({ g.easy, g.easyZone, g.need }) do fs:SetShown(easy ~= nil) end
+        g.easyBtn:SetShown(easy ~= nil)
+        if easy then
+            g.easyZone:SetText(easy.c.shown)
+            g.easyBtn.id = easy.c.id
+            g.need:SetText(easy.need .. " more " .. (easy.need == 1 and "kill or assist" or "kills or assists"))
+            rows = 2
+        end
+        -- your place, with ground; with none, the count says it
+        g.chip:SetShown(rank ~= nil)
+        if rank then
+            g.chip:SetText("You are " .. Ordinal(rank) .. " of " .. #ground)
+            g.chip:ClearAllPoints()
+            g.chip:SetPoint("TOPLEFT", PAD, -(g.top + g.line * rows))
+            rows = rows + 1
+        end
+        local h = math.max(SCORE_H, g.top + g.line * rows + 11)
+        g:SetHeight(h)
+        y = y - h - 9
         -- Most ground: a folder to each, yours open or the one picked, its zones two to a line under it, by name
         local open = S.focus or YOU
         local lines = {}
