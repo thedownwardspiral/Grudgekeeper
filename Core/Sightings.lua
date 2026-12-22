@@ -548,7 +548,12 @@ local function Spotted(order, s)
     if not shared[order.key] or now - shared[order.key] > SHARE_GAP then
         shared[order.key] = now
         local ok, m, x, y = pcall(LIB.MyPosition)
-        if ok and m and x and y then
+        local died, dm, dx, dy = false, nil, nil, nil
+        if GK.JustDied then died, dm, dx, dy = GK.JustDied() end
+        if died then
+            -- we fell a moment ago (the order our death posts): where we fell, never the graveyard (WarRecord.lua)
+            last.m, last.x, last.y = dm, dx, dy
+        elseif ok and m and x and y then
             last.m, last.x, last.y = m, math.floor(x * 1000 + 0.5), math.floor(y * 1000 + 0.5)
         else
             last.m, last.x, last.y = nil, nil, nil       -- indoors: no spot, rather than an old one

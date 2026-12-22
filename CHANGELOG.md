@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **War Map.** Names written in Cyrillic now show on the banners, on the map and in the list beside it.
+- **Automatic kill orders.** The map pin now shows where you died, not the graveyard you released to. Reported on CurseForge.
 
 ## 1.18.0
 
