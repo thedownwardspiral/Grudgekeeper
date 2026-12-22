@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **War Map.** In Guild and Public, a zone someone holds now shows only their banner, so the map is easier to read. Zoom in to see the zone names again, or hold your mouse over a zone.
+- **Automatic kill orders.** The map pin now shows where you died, not the graveyard you released to. Reported on CurseForge.
 
 ## 1.18.0
 

@@ -16,6 +16,7 @@ local MAX_WAR = 5000
 local DEATH_SPOT_FOR = 15
 
 local deathSpot              -- { m, x, y, at = GetTime() }
+local diedAt                 -- the same, kept after the death row has taken it, and with m nil where the game gave none
 
 --- This character's War Map record: { since = time the record started, f = { row, ... } oldest first }, each row
 --- { t, k = "K", "A" or "D", n, c, l, z, m, x, y } with m/x/y nil when the game gave no spot. A log row older than
@@ -62,7 +63,17 @@ end
 LIB.On("PLAYER_DEAD", function()
     local m, x, y = GK.WarSpot()
     deathSpot = m and { m = m, x = x, y = y, at = GetTime() } or nil
+    diedAt = { m = m, x = x, y = y, at = GetTime() }
 end)
+
+--- Whether we died in the last DEATH_SPOT_FOR, and where: true and the map and spot as GK.WarSpot gives them (nil where
+--- the game gave none). A sighting then says where we fell, not where the ghost stands (Sightings.lua's Spotted): the
+--- kill order our death posts comes 1.5 s after it, and a quick release puts us at the graveyard by then ("it placed
+--- the last seen location at the GY as I turned into a ghost", BalticaTV on CurseForge, 2026-12-22).
+function GK.JustDied()
+    if not (diedAt and GetTime() - diedAt.at <= DEATH_SPOT_FOR) then return false end
+    return true, diedAt.m, diedAt.x, diedAt.y
+end
 
 -- ---------------------------------------------------------------------------
 -- The zone a fight counts for: one of the honeycomb's zones (Core/WarHexData.lua), by the map it was on or the name
