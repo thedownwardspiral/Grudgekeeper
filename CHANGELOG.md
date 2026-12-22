@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Automatic kill orders.** The map pin now shows where you died, not the graveyard you released to. Reported on CurseForge.
+
 ## 1.18.0
 
 - **Kill orders with gold.** A guild kill order with gold on it now stays up until the target dies. Without gold, it still runs out after 7 days.
