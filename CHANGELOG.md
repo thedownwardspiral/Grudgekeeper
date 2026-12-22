@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Guilds on your Death Note.** Put a whole enemy guild on your Death Note, with **Add guild** on its page or **Add their guild to Death Note** when you right-click one of their players (a box for it under Settings > Right-click menu). Anyone of theirs near wears the eye over their nameplate, and one warning names who is near, at most once a minute. A guild is a row of its own in the list, up to 50. Never shared with anyone.
+- **Automatic kill orders.** The map pin now shows where you died, not the graveyard you released to. Reported on CurseForge.
 
 ## 1.18.0
 
