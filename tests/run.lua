@@ -9623,8 +9623,8 @@ controlled("guild orders: with gold one stays up until they die, with none it ru
     for _, o in pairs(GK.Store().orders) do if o.by == KARI and o.state == "o" then open = open + 1 end end
     eq(open, 15, "Kari's fifteen kept, the sixteenth not")
 end, {
-    { "with gold it stays up", " and GK.Pot(o) == 0 then", " then", "Core/Guild.lua" },
-    { "two weeks on the wire", "    if o.state == \"o\" and GK.Pot(o) > 0 then return math.max(o.exp or 0, time() + 14 * GK.DAY) end\n",
+    { "with gold it stays up", " and GK.Pot(o) == 0 and not o.onSight then", " and not o.onSight then", "Core/Guild.lua" },
+    { "two weeks on the wire", "    if o.state == \"o\" and (o.onSight or GK.Pot(o) > 0) then return math.max(o.exp or 0, time() + 14 * GK.DAY) end\n",
       "", "Core/Guild.lua" },
     { "fifteen", "local MAX_OPEN_PER_POSTER = 15", "local MAX_OPEN_PER_POSTER = 10", "Core/Guild.lua" },
 })

@@ -345,6 +345,7 @@ local function OrderRow(o, me)
         local byMe = o.by == me
         local bits = { o.auto and (byMe and "by your death" or ("by %s's death"):format(GK.Show(o.by)))
             or ("by " .. (byMe and "you" or GK.Show(o.by))) }
+        if o.onSight then bits[#bits + 1] = "kill on sight" end         -- stays up after every kill (#122)
         if backers > 0 then bits[#bits + 1] = Plural(backers, "backer") end
         -- where a guildie saw them last: what a hunter needs, and every guildie is one
         if o.seen then

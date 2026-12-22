@@ -26,12 +26,14 @@
 --                                                              and sex: the killer's, for their race's face)
 --   H;1;name;class;race;level;zone;points                      I helped a groupmate kill someone
 --                                                              (the news only: the kill is theirs)
---   C;1;id;name;class;race;level;guid;reward;created;expires;state;doneBy;note;auto;raceFile;sex;killedAt
+--   C;1;id;name;class;race;level;guid;reward;created;expires;state;doneBy;note;auto;raceFile;sex;killedAt;onSight
 --                                                              an order of mine, as it stands (auto:
 --                                                              r or c when my death posted it, below;
 --                                                              raceFile and sex: the target's, for their
 --                                                              race's face; killedAt: when doneBy got
---                                                              them, if anyone told me, for the Done views)
+--                                                              them, if anyone told me, for the Done views;
+--                                                              onSight: 1 for Kill on sight, 2 for one up
+--                                                              again after a kill, GK.StandAgain)
 --   (A;1;poster;id;on, I took or dropped an order: retired 2026-11-07. Nobody takes an order any more -
 --   "hey, we put out an order, kill this one" is the whole of it, the owner. What older clients send is
 --   ignored.)
@@ -102,7 +104,8 @@ local MAX_VICTIMS = 50
 local MAX_BACKERS = 20
 local MAX_REWARD = 1000 * 10000          -- 1000 gold, in copper
 -- How long an order with no gold on it runs. One with gold stays up until its target dies (GK.Sweep; the owner,
--- 2026-12-15: "uten penger, la de fade bort. med penger, stå til de er drept").
+-- 2026-12-15: "uten penger, la de fade bort. med penger, stå til de er drept"). One posted Kill on sight never runs out,
+-- and goes up again after a kill (GK.StandAgain, #122).
 local ORDER_DAYS = 7
 -- Orders that post themselves (the user, 2026-11-04: on by default). When an enemy has killed three
 -- of us in two hours - a rampage - or one of us three times in half an hour - camping a corpse - the
@@ -598,12 +601,19 @@ function GK.Pot(o)
     return total, backers
 end
 
---- When an order runs out, as a message says it. One with gold on it never does on this version, so it goes out
---- two weeks on, the most a client from before 1.17.4 keeps off the wire (ApplyOrder), and its poster says it again
---- at every login and every ask (SayOwn): such a client keeps it while its poster is around.
+--- When an order runs out, as a message says it. One with gold on it never does on this version, nor one posted Kill
+--- on sight, so it goes out two weeks on, the most a client from before 1.17.4 keeps off the wire (ApplyOrder), and
+--- its poster says it again at every login and every ask (SayOwn): such a client keeps it while its poster is around.
 function GK.WireExp(o)
-    if o.state == "o" and GK.Pot(o) > 0 then return math.max(o.exp or 0, time() + 14 * GK.DAY) end
+    if o.state == "o" and (o.onSight or GK.Pot(o) > 0) then return math.max(o.exp or 0, time() + 14 * GK.DAY) end
     return o.exp
+end
+
+--- Kill on sight (#122) as the order's message says it: 1, or 2 for one up again after a kill (GK.StandAgain), which
+--- a guildmate takes in without a line in the news or a letter; nothing for any other order.
+function GK.OnSightField(o)
+    if not o.onSight then return nil end
+    return o.upAgain and "2" or "1"
 end
 
 --- Open orders, biggest bounty first. Each pot is added up once, not at every comparison of the sort.
@@ -970,7 +980,7 @@ function GK.KilledAt(o) return o.killedAt or o.doneAt end
 local function OrderText(o)
     local rf, sx = LookOf(o.n)
     return Msg("C", PROTO, o.id, o.n, o.c, o.r, o.l, o.guid, o.reward, o.t, GK.WireExp(o), o.state, o.doneBy, o.note, o.auto,
-        rf, sx, o.killedAt)
+        rf, sx, o.killedAt, GK.OnSightField(o))
 end
 
 local function SendOrder(o) Send(OrderText(o)) end
@@ -1076,7 +1086,7 @@ function GK.SaveEarlier(who, o)
     local kept = GK.db.earlier[who] or {}
     GK.db.earlier[who] = kept
     kept[o.n] = { n = o.n, guid = o.guid, c = o.c, r = o.r, l = o.l, reward = o.reward or 0, note = o.note,
-        at = o.t or time() }
+        onSight = o.onSight, at = o.t or time() }
     local n, oldest, oldestKey = 0, nil, nil
     for key, e in pairs(kept) do
         n = n + 1
@@ -1215,7 +1225,9 @@ function GK.WatchLeaving()
     end)
 end
 
-function GK.PostOrder(t, reward, note, auto)
+--- Post an order on t { key, guid, c, r, l }, or change ours on them. auto: r or c when our death posts it. onSight:
+--- true for Kill on sight (#122), "again" for one GK.StandAgain puts up after a kill.
+function GK.PostOrder(t, reward, note, auto, onSight)
     local s, me, now = GK.Store(), LIB.Me(), time()
     if not me then return nil, "The game hasn't said who you are yet - try again in a moment." end
     reward = math.max(0, math.min(math.floor(tonumber(reward) or 0), MAX_REWARD))
@@ -1226,6 +1238,7 @@ function GK.PostOrder(t, reward, note, auto)
             if (t.guid and o.guid == t.guid) or o.n == t.key then
                 o.reward, o.note, o.exp = reward, note, now + ORDER_DAYS * GK.DAY
                 o.auto = nil            -- written by your hand now: no longer one a death posted
+                o.onSight, o.upAgain = onSight and true or nil, nil
                 o.guid, o.c, o.r, o.l = t.guid or o.guid, t.c or o.c, t.r or o.r, t.l or o.l
                 Touched()
                 SendOrder(o)
@@ -1251,7 +1264,7 @@ function GK.PostOrder(t, reward, note, auto)
     s.nextId = id + 1
     local o = { key = me .. "#" .. id, id = id, by = me, n = t.key, guid = t.guid, c = t.c, r = t.r, l = t.l,
         reward = reward, note = note, t = now, exp = now + (auto and AUTO_DAYS or ORDER_DAYS) * GK.DAY,
-        state = "o", auto = auto }
+        state = "o", auto = auto, onSight = onSight and true or nil, upAgain = onSight == "again" or nil }
     s.orders[o.key] = o
     -- posted again: no longer one of our earlier orders (GK.EarlierOrders)
     if GK.db and GK.db.earlier and GK.db.earlier[me] then GK.db.earlier[me][t.key] = nil end
@@ -1263,9 +1276,35 @@ function GK.PostOrder(t, reward, note, auto)
     -- the zone and the pin on the map, when we saw them a moment ago: after the order, so the guild has it to
     -- put the sighting on (Sightings.lua)
     if GK.SightOnPost then GK.SightOnPost(o) end
-    AddFeed({ t = now, who = me, kind = "C", n = t.key, c = t.c, l = t.l, p = reward, au = auto and true or nil })
+    -- up again after a kill: the kill is the news (GK.StandAgain)
+    if not o.upAgain then
+        AddFeed({ t = now, who = me, kind = "C", n = t.key, c = t.c, l = t.l, p = reward, au = auto and true or nil })
+    end
     GK.Changed()
     return o
+end
+
+--- Kill on sight (#122): "jeg er OK med kill orders forblir åpne, i guilden ... men det at de må velge at den skal være
+--- "evig" er bra" (the owner, 2026-12-22, from Winterstar1 on CurseForge). Our order posted so, once fulfilled, goes up
+--- again as a new order on them: no gold, the note kept. The bounty is paid on the old one as on any other, and the new
+--- one starts a pot of its own, so nothing about paying changes. Only the poster's client puts it up, as an order is
+--- only ever its poster's: one away when it was got does it at their next login (GK.Sweep). Where we have an open order
+--- on them already, that one stands for it. The new order, or nil.
+function GK.StandAgain(o)
+    if not (o.onSight and o.by == LIB.Me() and (o.state == "d" or o.state == "p")) or o.upNext then return nil end
+    if not IsInGuild() then return nil end
+    for _, x in ipairs(GK.OrdersOn(o.n, o.guid)) do
+        if x.by == o.by and x.state == "o" and (x.n == o.n or (o.guid ~= nil and x.guid == o.guid)) then
+            o.upNext = x.key
+            return nil
+        end
+    end
+    local n = GK.PostOrder({ key = o.n, guid = o.guid, c = o.c, r = o.r, l = o.l }, 0, o.note, nil, "again")
+    if n then
+        o.upNext = n.key
+        Touched()
+    end
+    return n
 end
 
 -- ---------------------------------------------------------------------------
@@ -1528,6 +1567,7 @@ function GK.Fulfil(o, zone)
     -- for the fight to end, and nothing on the screen ("dukker det opp en splash eller noe?", the owner,
     -- 2026-11-16). Yours (mine = true): a splash.
     LIB.Fire("GK_ORDER_DONE", me, o.helpers, o.n, (GK.Pot(o)), true, o.c)
+    if own then GK.StandAgain(o) end                -- Kill on sight: up again (#122)
 end
 
 --- One line in guild chat, for the guildies who don't run Grudgekeeper. Chat sent as the player, so:
@@ -2474,7 +2514,8 @@ local function ApplyOrder(by, f, base, relayed)
     local o = s.orders[key]
     local fresh = not o
     if fresh then
-        -- an open order that has run out while its poster was away brings nothing
+        -- an open order that has run out while its poster was away brings nothing. One with gold, or Kill on sight,
+        -- goes out two weeks on each time its poster says it (GK.WireExp): passed on, it lasts two weeks after that.
         if relayed and state == "o" and (Int(Field(11), 0, 2 ^ 31) or 0) < now then return end
         if state == "o" then
             local open = 0
@@ -2504,6 +2545,9 @@ local function ApplyOrder(by, f, base, relayed)
         -- r or c: the poster's death posted it. Read every time, not only the first: an order its poster
         -- has since edited by hand arrives without it, and is an ordinary order from then on.
         o.auto = (Field(15) == "r" or Field(15) == "c") and Field(15) or nil
+        -- Kill on sight (#122), 2 when it is up again after a kill (GK.StandAgain); nothing from an older client
+        o.onSight = (Field(19) == "1" or Field(19) == "2") or nil
+        o.upAgain = Field(19) == "2" or nil
     end
     -- taken down when its poster left the guild (GK.LeftGuild), and now their own word that it is open: they are in
     -- the guild after all, or back in it. A relay's word is not theirs.
@@ -2536,7 +2580,8 @@ local function ApplyOrder(by, f, base, relayed)
             Send(Msg("F", PROTO, o.by, o.id, DonePlace(o), HelpersText(o), o.killedAt))
         end
     end
-    if fresh and o.state == "o" then
+    -- Kill on sight up again after a kill (GK.StandAgain): the kill was the news, and the letter
+    if fresh and o.state == "o" and not o.upAgain then
         -- the news is what happened while you were here: an order passed on to you is a letter, not news
         if not relayed then
             AddFeed({ t = now, who = by, kind = "C", n = o.n, c = o.c, l = o.l, p = o.reward, au = o.auto and true or nil })
@@ -2606,6 +2651,7 @@ local function OnFulfil(sender, f)
     -- yours, backed by you, or got with you there
     if o.by == me or share > 0 or Helped(o) then GK.CompleteLetter(o) end
     if share > 0 then Owing(o) end
+    if o.by == me then GK.StandAgain(o) end          -- Kill on sight: up again (#122)
 end
 
 local function OnPot(sender, f)
@@ -3144,7 +3190,7 @@ local function Answer(passOnly)
             if (heard[o.key] or 0) >= since or GK.Store().orders[o.key] ~= o then return nil end
             local rf, sx = LookOf(o.n)
             return Msg("O", PROTO, o.by, o.id, o.n, o.c, o.r, o.l, o.guid, o.reward, o.t, GK.WireExp(o), o.state,
-                o.doneBy, o.note, o.auto, rf, sx, o.killedAt)
+                o.doneBy, o.note, o.auto, rf, sx, o.killedAt, GK.OnSightField(o))
         end)
     end
     -- what others put in the open orders' pots, ours too: after the orders, so whoever asked has the order
@@ -3258,9 +3304,12 @@ function GK.Sweep()
     GK.CheckOwnGuild()                                 -- in another guild now: ours there come down first
     local s, now, me = GK.Store(), time(), LIB.Me()
     if GK.char then GK.char.lastOnline = now end       -- for our next login's ask: what we missed (Ask)
+    local again = {}
     for key, o in pairs(s.orders) do
-        -- only one with no gold on it: with gold it stays up until its target dies (ORDER_DAYS)
-        if o.state == "o" and (o.exp or 0) < now and GK.Pot(o) == 0 then
+        -- only one with no gold on it: with gold it stays up until its target dies (ORDER_DAYS), and Kill on sight
+        -- never runs out (#122)
+        if o.onSight and o.by == me and not o.upNext and (o.state == "d" or o.state == "p") then again[#again + 1] = o end
+        if o.state == "o" and (o.exp or 0) < now and GK.Pot(o) == 0 and not o.onSight then
             o.state, o.doneAt = "e", now
             if o.by == me then
                 SendOrder(o)
@@ -3274,6 +3323,8 @@ function GK.Sweep()
         end
     end
     Touched()
+    -- Kill on sight got while we were away: up again now (GK.StandAgain), after the loop, as it adds to s.orders
+    for _, o in ipairs(again) do GK.StandAgain(o) end
     for who, r in pairs(s.board) do
         if now - (r.t or 0) > BOARD_STALE then s.board[who] = nil end
     end
