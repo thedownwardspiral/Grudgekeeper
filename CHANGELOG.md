@@ -4,7 +4,7 @@
 
 - **Kill on sight.** A guild kill order that lasts forever. Its bounty pays for the next kill only, and then guildmates can add more gold. Suggested on CurseForge.
 - **Open orders.** The kill order window now shows how many of your 15 kill orders are open.
-- **Notes on public kill orders.** Add a short note when you post a public kill order, as you can on a guild one. Racist slurs in a note show as asterisks for everyone.
+- **Notes on public kill orders.** Add a short note when you post a public kill order, as you can on a guild one.
 - **Automatic kill orders.** The map pin now shows where you died, not the graveyard you released to. Reported on CurseForge.
 - **Old kill orders.** A guild kill order that has already closed no longer comes back weeks later as a new one, with a letter.
 
