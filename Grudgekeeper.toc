@@ -32,6 +32,7 @@ Core\Kills.lua
 Core\Guild.lua
 Core\Notes.lua
 Core\Import.lua
+Core\Censor.lua
 Core\Public.lua
 Core\PublicOrders.lua
 Core\PublicScores.lua

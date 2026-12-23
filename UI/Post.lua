@@ -39,9 +39,11 @@ local FACE_K = 1.04
 -- Where the writing stands, down from the half's top: the name under the poster, LEVEL under it, the heading, the
 -- game's boxes, Kill on sight and how many of yours are open (a guild order of your own), the small print (lower
 -- under Kill on sight, higher where there is no why box: a share of someone's pot), the button. The heading, the
--- boxes and the why went up eight to make room for Kill on sight (#122).
+-- boxes and the why went up eight to make room for Kill on sight (#122). A new public order's note sits under its
+-- why, the dropdown a little taller than a box, and its small print under that (rule 2.11).
 local L = { nameY = 208, name = 18, levelGap = 4, level = 10, head = 254, money = 274, why = 306,
-    sight = 330, smallSight = 356, small = 336, smallPot = 306, gold = 84, silver = 56, gap = 18, whyIn = 30,
+    sight = 330, smallSight = 356, small = 336, smallPot = 306, pnote = 336, smallNote = 362,
+    gold = 84, silver = 56, gap = 18, whyIn = 30,
     bar = 2, barIn = 24, barGap = 8, heading = 12,
     fullHead = 26, fullSay = 44, fullTop = 84, fullRow = 31, fullIn = 22, withdraw = 84, fullShown = 10, fullBar = 12 }
 
@@ -52,9 +54,10 @@ local plan              -- GK.PostPlan of the target: pot is set when the sheet 
 local mode = "order"    -- what the half is for: "order" or "track"
 -- Which board an order goes on while the public board is on (rule 2.1, choice 3): Guild, chosen each time the sheet
 -- opens, so going public is a choice made each time; or Public, which tightens the sheet - at most 50 gold, a week,
--- and one of three whys in place of the words (rules 2.4, 2.5).
+-- and one of three whys and a short note in place of the guild's words (rules 2.4, 2.5, 2.11).
 local postTo = "guild"
 local whyPick = "k"
+local pnoteFor          -- whose public note the box holds: a new target starts it empty
 local WHYS = { { "c", "Camping" }, { "g", "Ganking" }, { "k", "Killed me" } }
 local openPublic = false        -- GK.OpenPublicPost: the sheet opens on Public
 local function PublicOn() return GK.PublicActive ~= nil and GK.PublicActive() end
@@ -311,8 +314,10 @@ local function Seal()
             ok, whyNot = false, plan.blocked
         else
             local o
-            o, whyNot = GK.PublicPost(target, copper, whyPick)
+            frame.pnote:ClearFocus()
+            o, whyNot = GK.PublicPost(target, copper, whyPick, frame.pnote:GetText())
             ok = o ~= nil
+            if ok then frame.pnote:SetText("") end
         end
         if not ok then
             Said(whyNot or "That didn't go.")
@@ -503,6 +508,10 @@ local function Build(parent)
         end
     end)
     frame.why:Hide()
+    -- and a few words under it, on a new order: slurs hidden as it goes up (rule 2.11, Censor.lua)
+    frame.pnote = WriteBox(frame, W - 2 * L.whyIn, 60, "Optional: what did they do?")
+    frame.pnote:SetPoint("TOPLEFT", L.whyIn, -L.pnote)
+    frame.pnote:Hide()
     -- what gives way to your list of ten (ShowFull)
     frame.sheetParts = { top, foot, back, frame.face, frame.crest, frame.crestRing, frame.name, frame.level,
         frame.bounty, frame.bounty.left, frame.bounty.right, frame.gold, frame.silver, frame.note, frame.small,
@@ -704,6 +713,10 @@ end
 --- or your Death list's note. Nothing is focused: the keys stay the player's until a box is clicked.
 Dress = function(t)
     target = t
+    if t.key ~= pnoteFor then
+        frame.pnote:SetText("")
+        pnoteFor = t.key
+    end
     frame.full:Hide()
     ShowSheet(true)
     DressFace(t)
@@ -727,6 +740,7 @@ Dress = function(t)
     frame.side:SetShown(order and PublicOn())
     frame.side:Set(postTo)
     frame.why:Hide()
+    frame.pnote:Hide()
     frame.seal:SetEnabled(true)
     -- Kill on sight and the count: a guild order of your own only (below)
     frame.sight:Hide()
@@ -746,12 +760,13 @@ Dress = function(t)
         plan = PublicPlan(t)
         frame.bounty:Label(plan.bounty)
         frame.small:SetText(plan.small)
-        frame.small:SetPoint("TOP", 0, -(plan.asksWhy and L.small or L.smallPot))
+        frame.small:SetPoint("TOP", 0, -(plan.asksWhy and L.smallNote or L.smallPot))
         frame.seal:SetText(plan.button)
         frame.seal:SetEnabled(plan.blocked == nil)
         frame.noteBox:Hide()
         frame.why:SetShown(plan.asksWhy)
         frame.why:OverrideText("Why: " .. WhyWord(whyPick))
+        frame.pnote:SetShown(plan.asksWhy)
         -- your own is withdrawn, not changed: its bounty is shown, not written
         frame.gold:SetShown(plan.case ~= "mine")
         frame.silver:SetShown(plan.case ~= "mine")

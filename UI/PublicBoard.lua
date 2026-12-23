@@ -263,6 +263,7 @@ function GK.PublicCard(poster, id)
         if refused > 0 then Say("Refused", ("to pay %d of %d this past week"):format(refused, owed)) end
     end
     if o.why and WHY[o.why] then Say("Why", WHY[o.why]) end
+    if o.note then Say("Note", o.note) end              -- the poster's words, slurs hidden (rule 2.11)
     -- where and when the target struck, as its poster's client saw it, and when the order went up (rule 2.10)
     local place = GK.PublicPlace and GK.PublicPlace(o)
     if place then Say("Where", place) end

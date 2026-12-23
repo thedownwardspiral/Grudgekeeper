@@ -7345,6 +7345,11 @@ local function order(GK, t)
     local o = { id = 1, rev = 1, name = GANK, c = "ROGUE", rf = "Orc", sx = 2, l = 40, reward = 200000,
         expires = time() + 47 * 3600, state = "o", hunter = "", why = "g", side = "A", ml = 50 }
     for k, v in pairs(t or {}) do o[k] = v end
+    -- a note (rule 2.11) last, every place before it said
+    if o.note then
+        return signed(GK, "W", 1, o.id, o.rev, o.name, o.c, o.rf, o.sx, o.l, o.reward, o.expires, o.state, o.hunter,
+            o.why, o.side, o.ml, o.paid or "", o.map or "", o.ago or "", o.note)
+    end
     -- where and when (rule 2.10) on the end only when a case gives them, paid's place left empty for them
     if o.map or o.ago then
         return signed(GK, "W", 1, o.id, o.rev, o.name, o.c, o.rf, o.sx, o.l, o.reward, o.expires, o.state, o.hunter,
@@ -7695,6 +7700,113 @@ local function boardPages(GK)
     W.loadFile("UI/PublicBoard.lua", GK)
     return GK
 end
+
+-- A public order's note (rule 2.11, #124): racist slurs show as one * per character and the rest as written, the usual
+-- dodges caught, and a harmless word that holds one kept whole. Each control cuts one way of reading out of Censor.lua.
+controlled("public orders: a note's slurs show as *, the rest as written", function()
+    local GK = boot()
+    local function Hidden(s, want)
+        local out, n = GK.CensorNote(s)
+        eq(out, want, s)
+        eq(n > 0, want ~= s, s .. ": counted")
+    end
+    Hidden("Camps the flight master", "Camps the flight master")
+    Hidden("dirty nigger camper", "dirty ****** camper")
+    Hidden("N1GG3R!!", "******!!")
+    Hidden("n.i.g.g.e.r", "***********")
+    Hidden("n i g g e r lol", "* * * * * * lol")
+    Hidden("n" .. string.char(209, 150) .. "gger", "******")         -- a Cyrillic i
+    Hidden("stupid spic", "stupid ****")
+    Hidden("rag head", "*** ****")
+    Hidden("чурка", "*****")
+    Hidden("жид", "***")
+    -- kept: a harmless word with one inside, the same letters across two words, one that is a slur only alone
+    Hidden("he sniggered", "he sniggered")
+    Hidden("this pic", "this pic")
+    Hidden("raccoon", "raccoon")
+    Hidden("Kevin Iggy", "Kevin Iggy")
+    Hidden("ожидать", "ожидать")
+    Hidden("хачапури", "хачапури")
+    eq(GK.CensorNote(nil), nil)
+    eq(GK.CensorNote(""), nil)
+end, {
+    { "a slur inside a word", '"n+i+g+g+[aeiouhyrz]", ', "", "Core/Censor.lua" },
+    { "digits for letters", '["0"] = "o", ["1"] = "i", ["3"] = "e",', '["0"] = "o",', "Core/Censor.lua" },
+    { "look-alike letters", "local l, y = LOOKS[c], CYR[c]", "local l, y = nil, CYR[c]", "Core/Censor.lua" },
+    { "signs stepped over", "        return nil" .. NL .. "    end" .. NL .. "    -- the signs of two",
+        '        return "#", "#"' .. NL .. "    end" .. NL .. "    -- the signs of two", "Core/Censor.lua" },
+    { "letters one by one", "        if j - i >= 3 then", "        if false then", "Core/Censor.lua" },
+    { "two words", "if words[i].lat:find(pair[1]) and words[i + 1].lat:find(pair[2]) then", "if false then",
+        "Core/Censor.lua" },
+    { "a harmless word", 'local FINE = { "^s+n+i+g+g+e+r+" }', "local FINE = {}", "Core/Censor.lua" },
+    { "a whole word only", 'for i, p in ipairs(WHOLE) do WHOLE[i] = "^" .. p .. "$" end', "", "Core/Censor.lua" },
+    { "a Russian whole word", "if WHOLE_CYR[cyr] then return true end", "", "Core/Censor.lua" },
+})
+
+-- Its note on the wire (rule 2.11): a peer's kept with its slurs hidden whatever client wrote it, and said once.
+controlled("public orders: a peer's note is kept with its slurs hidden, and said once", function()
+    local GK = boardPages((boardOn()))
+    W.hearBoard(KARI, order(GK, { note = "dirty nigger camps Tarren Mill" }))
+    local o = assert(held(GK, KARI, 1), "kept")
+    eq(o.note, "dirty ****** camps Tarren Mill")
+    local said
+    for _, l in ipairs(GK.PublicCard(KARI, 1).lines) do
+        if l:find("^Note: ") then said = l end
+    end
+    eq(said, "Note: dirty ****** camps Tarren Mill", "on its card")
+    W.hearBoard(KARI, order(GK, { rev = 2, note = "something else" }))
+    eq(o.rev, 2)
+    eq(o.note, "dirty ****** camps Tarren Mill", "said once")
+    W.hearBoard(EDVARD, order(GK, { name = "Other Orc" }))
+    local other = assert(held(GK, EDVARD, 1), "an order from a client before notes")
+    eq(other.note, nil)
+end, {
+    { "hidden as it arrives", "local note = GK.CensorNote and GK.CensorNote(f[20]) or nil", "local note = f[20]", PO },
+    { "said once", "        if not o.note then o.note = note end", "        o.note = note", PO },
+    { "on the card", '    if o.note then Say("Note", o.note) end', "", "UI/PublicBoard.lua" },
+})
+
+-- And ours: hidden as it goes up, said only while it is open (a claim's hunter needs the room), and cut to what one
+-- send holds, between two characters.
+controlled("public orders: ours - its note goes out with slurs hidden, only while open, and cut to one send", function()
+    local GK = boardPages((boardOn()))
+    GK.char.foes[GANK] = { k = 0, d = 1, hits = {}, last = time(), lastDeath = time() - 60 }
+    local o = assert(GK.PublicPost({ key = GANK, rf = "Orc", l = 52 }, 0, "c", "Camps; the nigger at the FP"))
+    eq(o.note, "Camps, the ****** at the FP")
+    local function LastW()
+        local last
+        for _, m in ipairs(W.boardSent) do
+            local body = m.text:match("^(.*);%x%x%x%x%x%x%x%x$") or m.text
+            if body:sub(1, 4) == "W;1;" then last = body end
+        end
+        return last
+    end
+    W.advance(5)
+    local w = assert(LastW(), "said")
+    eq(select(2, w:gsub(";", ";")), 19, "twenty fields")
+    eq(w:sub(-#o.note - 1), ";" .. o.note, "the note last")
+    -- beside a name too long for the rest (no real one is): as much of it as fits, cut between characters
+    W.boardSent = {}
+    o.n = string.rep(string.char(208, 175), 60)
+    o.note = string.rep(string.char(208, 182), 48)
+    W.advance(20 * 60)
+    w = assert(LastW(), "said again, its note cut to fit")
+    assert(#w + 9 <= 255, #w)
+    local tail = w:match(";([^;]*)$")
+    assert(#tail > 0 and #tail % 2 == 0 and o.note:sub(1, #tail) == tail, tail)
+    -- claimed: said without it
+    o.n, o.note = GANK, "Camps at the FP"
+    W.boardSent = {}
+    W.hearBoard(EDVARD, signed(GK, "K", 1, ME, o.id, 45))
+    W.advance(5)
+    w = assert(LastW(), "claimed, said")
+    assert(not w:find("Camps", 1, true), w)
+end, {
+    { "hidden as it goes up", "note = GK.CensorNote and GK.CensorNote(GK.Clean(note, NOTE_BYTES)) or nil",
+        "note = GK.Clean(note, NOTE_BYTES)", PO },
+    { "cut to one send", "            if #note > room then note = LIB.Sanitize(note, room) end", "", PO },
+    { "only while open", 'local note = o.state == "o" and o.note or nil', "local note = o.note", PO },
+})
 
 -- The public board's rules (2026-12-05: "info så de kan vite hvorfor de ikke kan legge ut en order", the owner): each
 -- number on the sheet is the rule's own, so a rule changed is a sheet changed. Fails without GK.PUBLIC_RULES: no
