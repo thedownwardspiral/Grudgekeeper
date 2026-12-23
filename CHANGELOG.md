@@ -5,6 +5,7 @@
 - **Kill on sight.** Tick Kill on sight when you post a guild kill order, and the order never runs out and stays up after every kill. The bounty is paid for the next kill only, and then guildmates can add more gold. Suggested on CurseForge.
 - **Open orders.** The kill order window now shows how many of your 15 kill orders are open.
 - **Automatic kill orders.** The map pin now shows where you died, not the graveyard you released to. Reported on CurseForge.
+- **Old kill orders.** A guild kill order that has already closed no longer comes back weeks later as a new one, with a letter.
 
 ## 1.18.0
 
