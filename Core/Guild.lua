@@ -2474,6 +2474,10 @@ local function ApplyOrder(by, f, base, relayed)
     local o = s.orders[key]
     local fresh = not o
     if fresh then
+        -- One of this account's other characters' (GK.db.alts) that we don't have is one this account let go: the
+        -- store is theirs too (GK.Store), so a guildmate's old copy must not bring it back as new, with a letter (#126).
+        -- The character playing is OnRelayedOrder's to turn away (LIB.IsMyStoredName), whatever the spelling.
+        if relayed and type(GK.db.alts) == "table" and GK.db.alts[by] and by ~= GK.MyAltKey() then return end
         -- an open order that has run out while its poster was away brings nothing
         if relayed and state == "o" and (Int(Field(11), 0, 2 ^ 31) or 0) < now then return end
         if state == "o" then
@@ -3143,7 +3147,9 @@ local function Answer(passOnly)
         Paced(function()
             if (heard[o.key] or 0) >= since or GK.Store().orders[o.key] ~= o then return nil end
             local rf, sx = LookOf(o.n)
-            return Msg("O", PROTO, o.by, o.id, o.n, o.c, o.r, o.l, o.guid, o.reward, o.t, GK.WireExp(o), o.state,
+            -- its end as its poster last said it, not put off (GK.WireExp is the poster's): a copy kept open where
+            -- nobody heard it close stops going round two weeks after its poster last spoke (#126)
+            return Msg("O", PROTO, o.by, o.id, o.n, o.c, o.r, o.l, o.guid, o.reward, o.t, o.exp, o.state,
                 o.doneBy, o.note, o.auto, rf, sx, o.killedAt)
         end)
     end
@@ -3270,6 +3276,8 @@ function GK.Sweep()
             local age = now - (o.paidAt or o.doneAt or o.exp or o.t or now)
             if age > (o.state == "d" and KEEP_OWED or KEEP_CLOSED) then
                 s.orders[key] = nil
+                -- remembered as closed: a guildmate's copy that never heard it close doesn't bring it back (#126)
+                Shut(s, key, now)
             end
         end
     end

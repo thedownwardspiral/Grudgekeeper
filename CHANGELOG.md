@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Automatic kill orders.** The map pin now shows where you died, not the graveyard you released to. Reported on CurseForge.
+- **Old kill orders.** A guild kill order that has already closed no longer comes back weeks later as a new one, with a letter.
 
 ## 1.18.0
 

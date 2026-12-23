@@ -9629,6 +9629,64 @@ end, {
     { "fifteen", "local MAX_OPEN_PER_POSTER = 15", "local MAX_OPEN_PER_POSTER = 10", "Core/Guild.lua" },
 })
 
+-- "logget på alten min og fikk opp denne. det er en gammel bounty jeg la ut på en av de andre altene mine. over en uke
+-- siden ... hvorfor fikk jeg random brev om det?" (the owner, 2026-12-23, #126). An order closed and let go stays let
+-- go: a guildmate's copy that never heard it close doesn't bring it back, nor one of this account's other characters'
+-- that we don't have, and a copy passed on says the end its poster last said, so it stops going round.
+controlled("guild orders: one closed and let go never comes back as new from a guildmate's old copy", function()
+    local GK, _, letters = bootOrders()
+    W.LIB.Debounce = function() end
+    GK.FaceOf = function() return {} end
+    GK.PruneRecent = GK.PruneRecent or function() end
+    GK.PruneSeen = GK.PruneSeen or function() end
+    local s, now = GK.Store(), time()
+    -- Kari's, with gold, withdrawn, and two weeks on let go
+    GK.ReceiveForTest("Grudgekeeper", msg("C", 1, 201, "Old One-Realm", "ROGUE", "Orc", 35, "", 2000, now,
+        now + 14 * GK.DAY, "o", "", ""), "GUILD", KARI)
+    assert(s.orders[KARI .. "#201"], "heard")
+    GK.ReceiveForTest("Grudgekeeper", msg("C", 1, 201, "Old One-Realm", "ROGUE", "Orc", 35, "", 2000, now,
+        now + 14 * GK.DAY, "x", "", ""), "GUILD", KARI)
+    eq(s.orders[KARI .. "#201"].state, "x", "withdrawn")
+    W.advance(15 * GK.DAY)
+    GK.Sweep()
+    eq(s.orders[KARI .. "#201"], nil, "let go two weeks on")
+    -- Edvard never heard it close, and passes it on as open
+    local before, t = #letters, time()
+    GK.ReceiveForTest("Grudgekeeper", msg("O", 1, KARI, 201, "Old One-Realm", "ROGUE", "Orc", 35, "", 2000, now,
+        t + 14 * GK.DAY, "o", "", ""), "GUILD", EDVARD)
+    eq(s.orders[KARI .. "#201"], nil, "an old open copy doesn't bring it back")
+    eq(#letters, before, "...nor a letter")
+    -- one of this account's other characters' that we don't have: let go by this account, whoever still has it
+    GK.db.alts = GK.db.alts or {}
+    GK.db.alts["Dorn Alt"] = { copy = {} }
+    GK.ReceiveForTest("Grudgekeeper", msg("O", 1, "Dorn Alt", 301, "Alt Target-Realm", "ROGUE", "Orc", 35, "", 2000, t,
+        t + 14 * GK.DAY, "o", "", ""), "GUILD", EDVARD)
+    eq(s.orders["Dorn Alt#301"], nil, "another character of ours: not taken in")
+    eq(#letters, before, "...no letter")
+    -- a guildmate's we never had still comes in, with its letter
+    GK.ReceiveForTest("Grudgekeeper", msg("O", 1, KARI, 202, "New One-Realm", "ROGUE", "Orc", 35, "", 2000, t,
+        t + 3 * GK.DAY, "o", "", ""), "GUILD", EDVARD)
+    local hers = assert(s.orders[KARI .. "#202"], "a guildmate's new one passed on: taken in")
+    eq(#letters, before + 1, "...with its letter")
+    -- passed on by us: the end Kari said, not two weeks from now - only she puts it off
+    W.advance(3600)
+    W.takeSent()
+    GK.ReceiveForTest("Grudgekeeper", msg("Q", 1), "GUILD", EDVARD)
+    W.advance(30)
+    local said
+    for _, m in ipairs(W.takeSent()) do
+        if m.text:sub(1, 2) == "O;" and fieldsOf(m.text)[4] == "202" then said = m.text end
+    end
+    assert(said, "passed on")
+    eq(tonumber(fieldsOf(said)[12]), hers.exp, "its end as Kari said it")
+    eq(hers.exp, t + 3 * GK.DAY)
+end, {
+    { "remembered as closed", "                Shut(s, key, now)" .. NL, "", "Core/Guild.lua" },
+    { "our other characters'", " and GK.db.alts[by] and by ~= GK.MyAltKey() then return end", " and false then return end",
+      "Core/Guild.lua" },
+    { "the poster's end", "o.reward, o.t, o.exp, o.state,", "o.reward, o.t, GK.WireExp(o), o.state,", "Core/Guild.lua" },
+})
+
 -- "leaver du guilden, fjernes guild orders, men vi kan lagre en sånn "backup" spilleren kan ha til han blir med i ny
 -- guild. når han skal legge ut kan vi vise "dine tidligere orders"" (the owner, 2026-12-15).
 local function leaveOrders()
