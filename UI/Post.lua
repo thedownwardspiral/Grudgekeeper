@@ -37,9 +37,13 @@ local WIN_T, WIN_B = POSTER_Y + 0.273 * NAT, POSTER_Y + 0.660 * NAT
 local FACE_K = 1.04
 
 -- Where the writing stands, down from the half's top: the name under the poster, LEVEL under it, the heading, the
--- game's boxes, the small print (higher where there is no why box: a share of someone's pot), the button.
-local L = { nameY = 208, name = 18, levelGap = 4, level = 10, head = 262, money = 282, why = 314,
-    small = 344, smallPot = 314, gold = 84, silver = 56, gap = 18, whyIn = 30,
+-- game's boxes, Kill on sight and how many of yours are open (a guild order of your own), the small print (lower
+-- under Kill on sight, higher where there is no why box: a share of someone's pot), the button. The heading, the
+-- boxes and the why went up eight to make room for Kill on sight (#122). A new public order's note sits under its
+-- why, the dropdown a little taller than a box, and its small print under that (rule 2.11).
+local L = { nameY = 208, name = 18, levelGap = 4, level = 10, head = 254, money = 274, why = 306,
+    sight = 330, smallSight = 356, small = 336, smallPot = 306, pnote = 336, smallNote = 362,
+    gold = 84, silver = 56, gap = 18, whyIn = 30,
     bar = 2, barIn = 24, barGap = 8, heading = 12,
     fullHead = 26, fullSay = 44, fullTop = 84, fullRow = 31, fullIn = 22, withdraw = 84, fullShown = 10, fullBar = 12 }
 
@@ -50,9 +54,10 @@ local plan              -- GK.PostPlan of the target: pot is set when the sheet 
 local mode = "order"    -- what the half is for: "order" or "track"
 -- Which board an order goes on while the public board is on (rule 2.1, choice 3): Guild, chosen each time the sheet
 -- opens, so going public is a choice made each time; or Public, which tightens the sheet - at most 50 gold, a week,
--- and one of three whys in place of the words (rules 2.4, 2.5).
+-- and one of three whys and a short note in place of the guild's words (rules 2.4, 2.5, 2.11).
 local postTo = "guild"
 local whyPick = "k"
+local pnoteFor          -- whose public note the box holds: a new target starts it empty
 local WHYS = { { "c", "Camping" }, { "g", "Ganking" }, { "k", "Killed me" } }
 local openPublic = false        -- GK.OpenPublicPost: the sheet opens on Public
 local function PublicOn() return GK.PublicActive ~= nil and GK.PublicActive() end
@@ -202,13 +207,14 @@ end
 -- Sealing it
 -- ---------------------------------------------------------------------------
 --- Sealing the sheet (for any look): adds to the plan's pot, or posts the order. plan: the one the sheet
---- was opened with (default: worked out now). False, and a line in chat, when the order couldn't be posted.
-function GK.PostSubmit(t, copper, note, plan)
+--- was opened with (default: worked out now). onSight: the order is Kill on sight (#122). False, and a line in chat,
+--- when the order couldn't be posted.
+function GK.PostSubmit(t, copper, note, plan, onSight)
     plan = plan or GK.PostPlan(t)
     if plan.pot then
         GK.Contribute(plan.pot, copper)
     else
-        local o, why = GK.PostOrder(t, copper, note)
+        local o, why = GK.PostOrder(t, copper, note, nil, onSight and true or nil)
         if not o then
             print(GK.TAG .. ": " .. (why or "the order couldn't be posted."))
             return false
@@ -276,6 +282,7 @@ local function ShowFull(t, mine)
         r.name:SetText(GK.Show(o.n))
         local pot = (GK.Pot(o))
         local what = o.auto and "your death posted it" or (pot > 0 and GK.MoneyText(pot) or "no gold")
+        if o.onSight then what = "kill on sight, " .. what end
         r.what:SetText(what .. " - " .. GK.Ago(o.t))
         r:Show()
     end
@@ -307,8 +314,10 @@ local function Seal()
             ok, whyNot = false, plan.blocked
         else
             local o
-            o, whyNot = GK.PublicPost(target, copper, whyPick)
+            frame.pnote:ClearFocus()
+            o, whyNot = GK.PublicPost(target, copper, whyPick, frame.pnote:GetText())
             ok = o ~= nil
+            if ok then frame.pnote:SetText("") end
         end
         if not ok then
             Said(whyNot or "That didn't go.")
@@ -322,7 +331,7 @@ local function Seal()
         local gold = tonumber(frame.gold:GetText()) or 0
         local silver = tonumber(frame.silver:GetText()) or 0
         local copper = gold * 10000 + silver * 100
-        if not GK.PostSubmit(target, copper, frame.note:GetText(), plan) then return end
+        if not GK.PostSubmit(target, copper, frame.note:GetText(), plan, frame.sight:GetChecked()) then return end
         frame.note:ClearFocus()
         if plan.case == "new" then return GK.ClosePicker() end       -- to the guild: the window goes (the header)
         Dress(target)
@@ -406,6 +415,30 @@ local function Build(parent)
     frame.tnote = WriteBox(frame, W - 2 * L.whyIn, GK.DEATH_NOTE_MAX or 80, "Optional. Only you see it.")
     frame.tnote:SetPoint("TOPLEFT", L.whyIn, -L.money)
 
+    -- Kill on sight (#122): the game's own checkbox under the why, its words in ink after it, as the ledger's Only mine
+    -- (Window.lua); and at the line's other end how many of your fifteen are open, so the limit is no surprise ("det
+    -- må da være tydelig i guess at du har x/15 åpne", the owner, 2026-12-22)
+    frame.sight = CreateFrame("CheckButton", nil, frame, "UICheckButtonTemplate")
+    frame.sight:SetSize(22, 22)
+    frame.sight:SetPoint("TOPLEFT", L.whyIn - 4, -L.sight)
+    frame.sight.label = frame:CreateFontString(nil, "ARTWORK")
+    Ink(frame.sight.label, INK, TEXT_FONT, 12)
+    frame.sight.label:SetPoint("LEFT", frame.sight, "RIGHT", 1, 0)
+    frame.sight.label:SetText("Kill on sight")
+    frame.sight:SetScript("OnClick", function() GK.PostSmall() end)
+    frame.sight:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Kill on sight", 1, 1, 1)
+        GameTooltip:AddLine("The order never runs out and stays up after every kill. The bounty is paid for the next "
+            .. "kill only, then guildmates can add more.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    frame.sight:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    frame.open = frame:CreateFontString(nil, "ARTWORK")
+    Ink(frame.open, FADED, TEXT_FONT, 11)
+    frame.open:SetPoint("RIGHT", frame, "TOPRIGHT", -L.whyIn, -(L.sight + 11))
+    frame.open:SetJustifyH("RIGHT")
+
     frame.small = frame:CreateFontString(nil, "ARTWORK")
     Ink(frame.small, FADED, TEXT_FONT, 11)
     frame.small:SetWidth(W - 44)
@@ -475,10 +508,14 @@ local function Build(parent)
         end
     end)
     frame.why:Hide()
+    -- and a few words under it, on a new order: slurs hidden as it goes up (rule 2.11, Censor.lua)
+    frame.pnote = WriteBox(frame, W - 2 * L.whyIn, 60, "Optional: what did they do?")
+    frame.pnote:SetPoint("TOPLEFT", L.whyIn, -L.pnote)
+    frame.pnote:Hide()
     -- what gives way to your list of ten (ShowFull)
     frame.sheetParts = { top, foot, back, frame.face, frame.crest, frame.crestRing, frame.name, frame.level,
         frame.bounty, frame.bounty.left, frame.bounty.right, frame.gold, frame.silver, frame.note, frame.small,
-        frame.seal }
+        frame.seal, frame.sight, frame.sight.label, frame.open }
     frame.full = CreateFrame("Frame", nil, frame)
     frame.full:SetAllPoints(frame)
     frame.full.rows = {}
@@ -614,13 +651,16 @@ function GK.PostPlan(t)
         -- one line on the poster where three sentences stood: nothing is taken now, and with gold it runs until they
         -- die (Guild.lua ORDER_DAYS, 2026-12-15); without, a week, which its card says
         p.small = "You pay by mail when it's fulfilled. With gold, it stays up until they die."
+        -- Kill on sight ticked: what it does instead (#122)
+        p.smallSight = "You pay by mail when it's fulfilled. It stays up after every kill, without the gold."
         p.button = mine and "Change it" or "Post it"
         -- your order on them from the guild you left (Guild.lua GK.SaveEarlier): its gold and note, to post again
         p.earlier = not mine and GK.EarlierFor and GK.EarlierFor(t.key) or nil
         p.amount = mine and mine.reward or (p.earlier and p.earlier.reward) or 0
+        p.onSight = (mine and mine.onSight or (not mine and p.earlier and p.earlier.onSight)) and true or false
+        p.open = GK.MyOpenOrders and GK.MyOpenOrders() or {}           -- Guild.lua's, where it is loaded
         -- a new one where you have as many open as there can be: your list, to withdraw one (ShowFull)
         if not mine then
-            p.open = GK.MyOpenOrders and GK.MyOpenOrders() or {}       -- Guild.lua's, where it is loaded
             p.full = #p.open >= (GK.MAX_OPEN_PER_POSTER or 10)
         end
     end
@@ -673,6 +713,10 @@ end
 --- or your Death list's note. Nothing is focused: the keys stay the player's until a box is clicked.
 Dress = function(t)
     target = t
+    if t.key ~= pnoteFor then
+        frame.pnote:SetText("")
+        pnoteFor = t.key
+    end
     frame.full:Hide()
     ShowSheet(true)
     DressFace(t)
@@ -696,7 +740,12 @@ Dress = function(t)
     frame.side:SetShown(order and PublicOn())
     frame.side:Set(postTo)
     frame.why:Hide()
+    frame.pnote:Hide()
     frame.seal:SetEnabled(true)
+    -- Kill on sight and the count: a guild order of your own only (below)
+    frame.sight:Hide()
+    frame.sight.label:Hide()
+    frame.open:Hide()
     if not order then
         frame.noteBox:Hide()
         local on = GK.IsTracked(t.key)
@@ -711,12 +760,13 @@ Dress = function(t)
         plan = PublicPlan(t)
         frame.bounty:Label(plan.bounty)
         frame.small:SetText(plan.small)
-        frame.small:SetPoint("TOP", 0, -(plan.asksWhy and L.small or L.smallPot))
+        frame.small:SetPoint("TOP", 0, -(plan.asksWhy and L.smallNote or L.smallPot))
         frame.seal:SetText(plan.button)
         frame.seal:SetEnabled(plan.blocked == nil)
         frame.noteBox:Hide()
         frame.why:SetShown(plan.asksWhy)
         frame.why:OverrideText("Why: " .. WhyWord(whyPick))
+        frame.pnote:SetShown(plan.asksWhy)
         -- your own is withdrawn, not changed: its bounty is shown, not written
         frame.gold:SetShown(plan.case ~= "mine")
         frame.silver:SetShown(plan.case ~= "mine")
@@ -730,12 +780,30 @@ Dress = function(t)
         return
     end
     frame.bounty:Label(plan.bounty)
-    frame.small:SetText(plan.small)
-    frame.small:SetPoint("TOP", 0, -(plan.asksWhy and L.small or L.smallPot))   -- into the why's room when it has none
     frame.seal:SetText(plan.button)
     frame.noteBox:SetShown(plan.asksWhy)
     Amount(plan.amount)
     frame.note:SetText(plan.note)
+    -- yours, new or to change: Kill on sight, and how many of your fifteen are open (#122)
+    local own = plan.case == "new" or plan.case == "change"
+    frame.sight:SetShown(own)
+    frame.sight.label:SetShown(own)
+    frame.open:SetShown(own)
+    if own then
+        frame.sight:SetChecked(plan.onSight)
+        frame.open:SetText(("Open orders: %d of %d"):format(#plan.open, GK.MAX_OPEN_PER_POSTER or 15))
+    end
+    GK.PostSmall()
+end
+
+--- The small print under the why: what the order does, as Kill on sight is ticked or not (#122); into the why's room
+--- when it has none (a share of someone's pot).
+function GK.PostSmall()
+    if not (frame and plan) or plan.public then return end
+    local sight = frame.sight:IsShown()
+    frame.small:SetText(sight and frame.sight:GetChecked() and plan.smallSight or plan.small)
+    frame.small:ClearAllPoints()
+    frame.small:SetPoint("TOP", 0, -(sight and L.smallSight or plan.asksWhy and L.small or L.smallPot))
 end
 
 --- The picker's right half (Pick.lua): for "order" or "track", on t; none chosen, none shown. The half's frame.
