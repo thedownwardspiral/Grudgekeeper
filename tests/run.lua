@@ -10472,6 +10472,44 @@ end, {
     { "a loud order", "if trackedGuild and not spoken then", "if trackedGuild then", "Core/Sightings.lua" },
 })
 
+controlled("death note guilds: one we just posted an order on is not in the guild's line for ten seconds", function()
+    local GK, S = sightBoot()
+    GK.SendSighting = function() end                    -- Guild.lua's, not loaded here
+    GK.TrackGuild("Crimson Fang")
+    GK.db.alertNear = "off"                             -- the order says nothing, so the guild's line would
+    S.orders[KARI] = { n = KARI, key = "o1", state = "o" }
+    GK.JustAdded(KARI)                                  -- as GK.PostOrder does, Kill on sight's at every kill too
+    sight(GK, S, "mouseover", KARI, "Crimson Fang")
+    W.advance(9)
+    eq(table.concat(S.warns, "|"), "", "nothing while the order is new")
+    W.advance(4)
+    eq(table.concat(S.warns, "|"), "Death Note: <Crimson Fang> near: Kari", "then named: the quiet cost no minute")
+    -- posted while the line was waiting for the rest of a group: the others are named, not them
+    GK, S = sightBoot()
+    GK.TrackGuild("Crimson Fang")
+    sight(GK, S, "mouseover", KARI, "Crimson Fang")
+    sight(GK, S, "target", EDVARD, "Crimson Fang")
+    W.advance(1)
+    GK.JustAdded(KARI)
+    W.advance(1)
+    eq(table.concat(S.warns, "|"), "Death Note: <Crimson Fang> near: Edvard")
+    -- the officer's line names everyone, as it always did
+    GK, S = sightBoot()
+    GK.TrackGuild("Crimson Fang")
+    GK.AnyGuildWatched = function() return true end
+    GK.IsGuildWatched = function(g) return g == "Crimson Fang" end
+    GK.NoteEnemyGuild = function() end
+    GK.SpellWatchedGuild = function() end
+    GK.JustAdded(KARI)
+    sight(GK, S, "mouseover", KARI, "Crimson Fang")
+    W.advance(2)
+    eq(table.concat(S.warns, "|"), "<Crimson Fang> near: Kari")
+end, {
+    { "the quiet", " and (watched or not Quiet(k)) then names", " then names", "Core/Sightings.lua" },
+    { "the officer's", "(watched or not Quiet(k))", "not Quiet(k)", "Core/Sightings.lua" },
+    { "the minute", "        if #names > 0 then g.at = now end ", "        g.at = now ", "Core/Sightings.lua" },
+})
+
 controlled("death note guilds: one the game stops naming a guild for loses its eye and its card after fifteen minutes", function()
     local GK, S = sightBoot()
     GK.TrackGuild("Crimson Fang")

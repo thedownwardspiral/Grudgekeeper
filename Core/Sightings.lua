@@ -639,14 +639,17 @@ local function GuildsWarn()
     for _, guild in ipairs(guildsDue) do
         local g = guildNear[guild] or { who = {} }
         guildNear[guild] = g
-        g.due, g.at = false, now
-        local names = {}
+        g.due = false
+        -- One just put on a kill order or the Death Note is left out of your own line for a moment, as their own warning
+        -- waits (GK.JustAdded; Kill on sight puts its order up again at every kill). The officer's line names everyone.
+        local watched, names = GK.IsGuildWatched(guild), {}
         for k, t in pairs(g.who) do
-            if now - t <= GUILD_GATHER + 1 then names[#names + 1] = GK.Show(k) end
+            if now - t <= GUILD_GATHER + 1 and (watched or not Quiet(k)) then names[#names + 1] = GK.Show(k) end
         end
+        if #names > 0 then g.at = now end        -- nobody named, no warning: the minute isn't started
         g.who = {}
         table.sort(names)
-        if #names > 0 and GK.IsGuildWatched(guild) then
+        if #names > 0 and watched then
             -- the officer's watch speaks for the guild when it is on your Death Note too: one warning, not two
             lines[#lines + 1] = ("<%s> near: %s"):format(guild, NameList(names))
             sound[#sound + 1] = "<" .. guild .. ">"
