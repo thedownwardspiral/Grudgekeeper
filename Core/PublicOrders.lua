@@ -2,13 +2,15 @@
 -- what a receiver believes of it. The rules are numbered in docs/public-board-rules.md.
 -- Six messages, each about the sender's own things or what they see, nothing relayed and no ask and answer (rules 5.1,
 -- 8.5):
---   W;1;id;rev;name;class;raceFile;sex;level;reward;expires;state;hunter;why;side;mylevel;paid;map;ago
+--   W;1;id;rev;name;class;raceFile;sex;level;reward;expires;state;hunter;why;side;mylevel;paid;map;ago;note
 --        my public order as it stands. state: o open, c claimed (hunter: by whom), p paid, x withdrawn, e expired;
 --        why: c camping, g ganking, k killed me; side: A or H; rev: my counter, the higher wins; paid (since 1.17.2):
 --        s when my client saw my gold go to the hunter by mail or trade, m when I marked it paid by hand, empty
 --        otherwise and from an older client (rule 4.4); map and ago (since 2026-12-14, rule 2.10): where and when the
 --        target last killed me or a guildmate, as the zone's map id and the minutes before the order went up, both
---        empty when my client doesn't know and from an older client
+--        empty when my client doesn't know and from an older client; note (since 2026-12-23, rule 2.11): a few words
+--        of mine, said only while it is open, with slurs hidden as I post it and again by every client that hears it
+--        (Censor.lua)
 --   G;1;poster;id;copper;mylevel   my pledge on that order (0: I take it back)
 --   K;1;poster;id;mylevel          I killed its target, by my own killing blow
 --   D;1;poster;id;hunter;on;mylevel   I won't pay the hunter on that order (on 1), or take it back (on 0): said only by
@@ -72,6 +74,9 @@ local GRUDGE_FOR = 7 * GK.DAY           -- rule 2.2: killed you or your guild th
 -- bør kunne vise hvor encounteren var og litt tydeligere hvor lenge siden", the owner, 2026-12-14). In minutes before the
 -- post, never a time of day, so two clients' clocks don't matter; at most GRUDGE_FOR, as rule 2.2 asks no older death.
 local MAX_AGO = GRUDGE_FOR / 60
+-- rule 2.11: a few words of the poster's own on an order (#124), at most what Public.lua lets one field be, and only as
+-- much of them as fits beside the rest in one send: 255 bytes, less the ';' and the sum's 8
+local NOTE_BYTES, MAX_BODY = 96, 255 - 9
 local CLAIMS_PER_HOUR, CLAIMS_PER_DAY = 3, 10   -- rule 3.4
 -- 500 open orders, 60 until orders ran a week (#71; the owner, 2026-12-08: "no limit kanskje"). The owner's board held
 -- 19 open after two days, so about 66 in a week: 60 would have been full, and a new order from anyone else dropped with
@@ -412,8 +417,16 @@ local function SayOrder(o)
     -- where and how long before it went up (rule 2.10), with paid's place left empty for them, which reads as none
     local ago = type(o.at) == "number" and math.floor(((o.expires or 0) - LASTS - o.at) / 60) or nil
     if ago and (ago < 0 or ago > MAX_AGO) then ago = nil end
-    if o.map or ago then
+    -- and the poster's note (rule 2.11), only while it is open: every board that holds an order heard it open, and a
+    -- claim's hunter needs the room. Cut to what one send holds, never through a character.
+    local note = o.state == "o" and o.note or nil
+    if note or o.map or ago then
         text = text .. ";" .. (o.paidBy or "") .. ";" .. (o.map or "") .. ";" .. (ago or "")
+        local room = MAX_BODY - #text - 1
+        if note and room > 0 then
+            if #note > room then note = LIB.Sanitize(note, room) end
+            if note ~= "" then text = text .. ";" .. note end
+        end
     elseif o.paidBy then
         text = text .. ";" .. o.paidBy
     end
@@ -509,13 +522,17 @@ function GK.PublicCanPost(t)
     return true
 end
 
---- Post a public order: reward in copper (up to 50g), why one of c, g, k. The order, or nil and why.
-function GK.PublicPost(t, reward, why)
+--- Post a public order: reward in copper (up to 50g), why one of c, g, k, and note the poster's few words or nil (rule
+--- 2.11). The order, or nil and why.
+function GK.PublicPost(t, reward, why, note)
     local ok, whyNot = GK.PublicCanPost(t)
     if not ok then return nil, whyNot end
     reward = Int(reward, 0, MAX_REWARD)
     if not reward then return nil, "Up to 50 gold." end
     if not WHYS[why] then return nil, "Pick why: camping, ganking or killed me." end
+    -- the note with slurs hidden, as every board hides them again (Censor.lua); none at all without that file, so
+    -- nothing goes out unread
+    note = GK.CensorNote and GK.CensorNote(GK.Clean(note, NOTE_BYTES)) or nil
     local s, now, me = Store(), time(), Me()
     -- The next id is kept per character, our orders on the account. With this character's file lost, or a different one
     -- read (not seen: whether Forever's shifting realms move it), counting from 1 again overwrote our own order here, its
@@ -528,7 +545,7 @@ function GK.PublicPost(t, reward, why)
     local at, zone = LastDeed(t.key, now)
     local o = { poster = me, id = id, rev = 1, n = t.key, c = GK.ValidClass(t.c), rf = t.rf, sx = Int(t.sx, 2, 3),
         l = GK.ValidLevel(t.l), reward = reward, expires = now + LASTS, state = "o", why = why, side = Side(),
-        heard = now, pot = {}, at = at, map = MapOf(zone) }
+        heard = now, pot = {}, at = at, map = MapOf(zone), note = note }
     s.orders[Key(me, id)] = o
     local c = Tally(s.posted, me, now)
     c.dn = c.dn + 1
@@ -616,6 +633,8 @@ local function OnOrder(who, f)
     local paidBy = state == "p" and (f[17] == "s" or f[17] == "m") and f[17] or nil
     -- where and how long before the post (rule 2.10): a zone LibForever knows, and at most GRUDGE_FOR; else not said
     local map, ago = KnownMap(f[18]), Int(f[19], 0, MAX_AGO)
+    -- the poster's note (rule 2.11), with slurs hidden whatever client wrote it; none without Censor.lua
+    local note = GK.CensorNote and GK.CensorNote(f[20]) or nil
     if not (id and rev and LooksLikeName(name) and reward and expires and RANK[state]) then return end
     if side ~= "A" and side ~= "H" then return end
     -- one from the other side: the channel is not split by side after all (rule 8.6)
@@ -642,6 +661,7 @@ local function OnOrder(who, f)
         -- where and when, said once: an order heard before its poster's client said them takes them now, and never
         -- another place or time after
         if not o.map then o.map = map end
+        if not o.note then o.note = note end                -- the note too (rule 2.11)
         if not o.at and ago then o.at = o.expires - LASTS - ago * 60 end
         if state ~= o.state then
             if state == "o" then o.state = state else Close(o, state, now) end
@@ -710,7 +730,7 @@ local function OnOrder(who, f)
     s.orders[key] = { poster = who, id = id, rev = rev, n = target, c = GK.ValidClass(f[6]), rf = rf,
         sx = Int(f[8], 2, 3), l = GK.ValidLevel(f[9]), reward = reward, expires = expires, state = "o", why = why,
         side = side, pl = GK.ValidLevel(f[16]), heard = now, pot = {}, map = map,
-        at = ago and (expires - LASTS - ago * 60) or nil }
+        at = ago and (expires - LASTS - ago * 60) or nil, note = note }
 end
 
 --- G: a backer's own pledge, on an open order we hold.
