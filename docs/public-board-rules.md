@@ -50,7 +50,7 @@ to this file.
 2.4 Gold: none, or at most 50g from the poster ("public kill orders krever penger, gjør det ikke", the owner, 2026-12-02), and 10g from each backer, with at most 10 backers. A pot is at most 150g.
     (4) **Picked**
 2.5 A public order lasts 7 days (48 hours until 1.16.1: "la oss gå "overkill" og si 1 uke", the owner, 2026-12-07;
-    #71). It has no free-text note, only one of three whys: Camping, Ganking or Killed me.
+    #71). It has one of three whys: Camping, Ganking or Killed me; and a note if the poster writes one (2.11).
 2.6 At most 3 open public orders per poster and 5 new ones a day per poster. One open order on a target: anyone else
     who wants them adds gold to it (2.8). Where two go up at once, every client keeps the one posted first, and a
     poster whose order lost sees it withdrawn, saying who was first. **Picked** (the owner, 2026-12-01: until then 3
@@ -71,6 +71,13 @@ to this file.
     it happened; the card shows Where, When and Posted. A death in a dungeon or battleground has a time and no zone, and
     an order from an older client shows only when it went up. **Picked** (the owner, 2026-12-14: "public kill orders
     bør kunne vise hvor encounteren var og litt tydeligere hvor lenge siden")
+2.11 An order can carry a note of up to 60 letters, written when it is posted and never changed. Racial and ethnic
+    slurs in it show as one * per letter: the poster's client hides them as it posts, and every client again as the
+    order arrives, so an older or changed client can't get one onto anyone's board. The list is in Censor.lua: English,
+    German and Russian, with the usual dodges (digits for letters, dots or spaces between them, look-alike letters).
+    The note goes out only while the order is open, and only as much of it as fits in one message. **Picked** (the
+    owner, 2026-12-23: "legg til slik at public også kan skrive noe i orders. lag noe filter kanskje, for rasistiske
+    ord", then "at det blir sensurert elns"; until then 2.5 said no note)
 
 ## 3. Claims, and what closes an order
 
