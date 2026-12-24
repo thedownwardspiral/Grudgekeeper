@@ -293,7 +293,7 @@ end
 -- news ? skal det ikke være samme?", then "Fjern brevteksten", the owner, 2026-12-18). NEWS_WORDS keeps the
 -- letters from before the notes, still read as scrolls.
 local NEWS = { "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.9.0", "1.12.0", "1.13.0", "1.14.0", "1.15.0", "1.16.0", "1.17.0",
-    "1.18.0" }
+    "1.18.0", "1.18.1" }
 local LATEST = NEWS[#NEWS]
 
 -- Each letter in his voice: two short paragraphs with air between and no numbers, and a button to where
@@ -531,8 +531,26 @@ local PATCH_NOTES = {
     }, { "Open War Map", function() GK.OpenWarMap() end }, picture = "notes_warmap",
         intro = "Some say less is more, but more is usually more. We'll keep trying new ideas, so let's see how you "
             .. "like this one." },
+    -- Kill on sight (#122), notes on public orders (#124), old orders (#126), the War Map tidied (#112) with names in
+    -- Cyrillic on it, and the automatic order's pin (#120). The words as the owner read them, 2026-12-24, after "IKKE
+    -- skriv dette: Racist slurs show as asterisks. vi trenger ikke oppfordre til slikt" and, of Kill on sight, "skriv
+    -- bare at det er en ordre som varer evig". The button is named as the tab it opens.
+    ["1.18.1"] = { "December 2026", {
+        { "New", {
+            { "Kill on sight", "A guild kill order that lasts forever." },
+            { "Notes on public kill orders", "Add a short note when you post a public kill order." },
+        } },
+        { "Changed", {
+            { "Open orders", "The kill order window now shows how many of your 15 guild kill orders are open." },
+            { "Old kill orders", "A closed guild kill order no longer comes back weeks later as a new one, with a letter." },
+            { "Automatic kill orders", "The map pin now shows where you died, not the graveyard you released to." },
+            { "War Map", "In Guild and Public, a zone shows only its holder's banner. Zoom in or mouse over it for the name." },
+            { "Easiest to take", "The zone easiest for you to take now shows under your zone count, with the kills or assists it needs." },
+            { "Cyrillic names", "Names written in Cyrillic now show on the War Map's banners and in the list beside it." },
+        } },
+    }, { "Kill orders", function() GK.OpenLedgerView("Kill orders", "guild") end } },
 }
-local PATCH_LATEST = "1.18.0"
+local PATCH_LATEST = "1.18.1"
 GK.PATCH_NOTES, GK.PATCH_LATEST = PATCH_NOTES, PATCH_LATEST       -- for tools/smoke_grudgekeeper.py
 
 local NOTES_W, NOTES_H, NOTES_TEXT_W = 460, 520, 392      -- the notes scroll when they run past about 390

@@ -3888,7 +3888,7 @@ test("what's new: every letter missed, oldest first, once; none on a first insta
     GK.DeliverNews(false)
     eq(#GK.char.letters, 0, "a moment after login, not under the loading screen")
     W.advance(6)
-    eq(#GK.char.letters, 12)
+    eq(#GK.char.letters, 13)
     eq(GK.char.letters[1].news, "1.4.0", "the oldest first")
     eq(GK.char.letters[2].news, "1.5.0")
     eq(GK.char.letters[3].news, "1.6.0")
@@ -3901,17 +3901,18 @@ test("what's new: every letter missed, oldest first, once; none on a first insta
     eq(GK.char.letters[10].news, "1.16.0")
     eq(GK.char.letters[11].news, "1.17.0")
     eq(GK.char.letters[12].news, "1.18.0")
-    eq(GK.db.newsSeen, "1.18.0")
+    eq(GK.char.letters[13].news, "1.18.1")
+    eq(GK.db.newsSeen, "1.18.1")
     GK.DeliverNews(false)                          -- the next login
     W.advance(6)
-    eq(#GK.char.letters, 12, "once")
+    eq(#GK.char.letters, 13, "once")
 
     local GK1 = bootSheets({ me = ME })
     function GK1.NoticeUpdate() end
     GK1.db.newsSeen = "1.4.0"                      -- on 1.4.0: its letter came then
     GK1.DeliverNews(false)
     W.advance(6)
-    eq(#GK1.char.letters, 11)
+    eq(#GK1.char.letters, 12)
     eq(GK1.char.letters[1].news, "1.5.0", "only the ones after it")
     eq(GK1.char.letters[2].news, "1.6.0")
     eq(GK1.char.letters[3].news, "1.7.0")
@@ -3923,13 +3924,14 @@ test("what's new: every letter missed, oldest first, once; none on a first insta
     eq(GK1.char.letters[9].news, "1.16.0")
     eq(GK1.char.letters[10].news, "1.17.0")
     eq(GK1.char.letters[11].news, "1.18.0")
+    eq(GK1.char.letters[12].news, "1.18.1")
 
     local GK2 = bootSheets({ me = ME })
     function GK2.NoticeUpdate() end
     GK2.DeliverNews(true)
     W.advance(6)
     eq(#GK2.char.letters, 0, "a first install: nothing is new")
-    eq(GK2.db.newsSeen, "1.18.0", "and not later either")
+    eq(GK2.db.newsSeen, "1.18.1", "and not later either")
 
     local GK3 = bootSheets({ me = ME })
     function GK3.NoticeUpdate() end
@@ -3937,7 +3939,7 @@ test("what's new: every letter missed, oldest first, once; none on a first insta
     GK3.DeliverNews(false)
     W.advance(6)
     eq(#GK3.char.letters, 0, "letters off: none")
-    eq(GK3.db.newsSeen, "1.18.0")
+    eq(GK3.db.newsSeen, "1.18.1")
 
     local GK4 = bootSheets({ me = ME })
     function GK4.NoticeUpdate() end
@@ -3971,7 +3973,7 @@ test("what's new: short notes from him about no one, each with a button to where
     -- From 1.12.0 the letter opens the patch notes and has no words of its own: one thing says what is new ("men
     -- hvorfor har vi patch notes og news ? skal det ikke være samme?", then "Fjern brevteksten", the owner,
     -- 2026-12-18). Drawn all the same, it says only that, and opens them.
-    for _, id in ipairs({ "1.12.0", "1.13.0", "1.14.0", "1.15.0", "1.16.0", "1.17.0", "1.18.0" }) do
+    for _, id in ipairs({ "1.12.0", "1.13.0", "1.14.0", "1.15.0", "1.16.0", "1.17.0", "1.18.0", "1.18.1" }) do
         local d = GK.LetterContent({ id = 1, kind = "news", news = id })
         eq(d.title .. ": " .. table.concat(d.lines, " / "), "Patch notes: Grudgekeeper has been updated.",
             id .. ": no words of its own")
