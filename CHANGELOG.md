@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.18.1
 
 - **Kill on sight.** A guild kill order that lasts forever. Its bounty pays for the next kill only, and then guildmates can add more gold. Suggested on CurseForge.
 - **Notes on public kill orders.** Add a short note when you post a public kill order, as you can on a guild one.
