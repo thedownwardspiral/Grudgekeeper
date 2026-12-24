@@ -3888,7 +3888,7 @@ test("what's new: every letter missed, oldest first, once; none on a first insta
     GK.DeliverNews(false)
     eq(#GK.char.letters, 0, "a moment after login, not under the loading screen")
     W.advance(6)
-    eq(#GK.char.letters, 12)
+    eq(#GK.char.letters, 13)
     eq(GK.char.letters[1].news, "1.4.0", "the oldest first")
     eq(GK.char.letters[2].news, "1.5.0")
     eq(GK.char.letters[3].news, "1.6.0")
@@ -3901,17 +3901,18 @@ test("what's new: every letter missed, oldest first, once; none on a first insta
     eq(GK.char.letters[10].news, "1.16.0")
     eq(GK.char.letters[11].news, "1.17.0")
     eq(GK.char.letters[12].news, "1.18.0")
-    eq(GK.db.newsSeen, "1.18.0")
+    eq(GK.char.letters[13].news, "1.18.1")
+    eq(GK.db.newsSeen, "1.18.1")
     GK.DeliverNews(false)                          -- the next login
     W.advance(6)
-    eq(#GK.char.letters, 12, "once")
+    eq(#GK.char.letters, 13, "once")
 
     local GK1 = bootSheets({ me = ME })
     function GK1.NoticeUpdate() end
     GK1.db.newsSeen = "1.4.0"                      -- on 1.4.0: its letter came then
     GK1.DeliverNews(false)
     W.advance(6)
-    eq(#GK1.char.letters, 11)
+    eq(#GK1.char.letters, 12)
     eq(GK1.char.letters[1].news, "1.5.0", "only the ones after it")
     eq(GK1.char.letters[2].news, "1.6.0")
     eq(GK1.char.letters[3].news, "1.7.0")
@@ -3923,13 +3924,14 @@ test("what's new: every letter missed, oldest first, once; none on a first insta
     eq(GK1.char.letters[9].news, "1.16.0")
     eq(GK1.char.letters[10].news, "1.17.0")
     eq(GK1.char.letters[11].news, "1.18.0")
+    eq(GK1.char.letters[12].news, "1.18.1")
 
     local GK2 = bootSheets({ me = ME })
     function GK2.NoticeUpdate() end
     GK2.DeliverNews(true)
     W.advance(6)
     eq(#GK2.char.letters, 0, "a first install: nothing is new")
-    eq(GK2.db.newsSeen, "1.18.0", "and not later either")
+    eq(GK2.db.newsSeen, "1.18.1", "and not later either")
 
     local GK3 = bootSheets({ me = ME })
     function GK3.NoticeUpdate() end
@@ -3937,7 +3939,7 @@ test("what's new: every letter missed, oldest first, once; none on a first insta
     GK3.DeliverNews(false)
     W.advance(6)
     eq(#GK3.char.letters, 0, "letters off: none")
-    eq(GK3.db.newsSeen, "1.18.0")
+    eq(GK3.db.newsSeen, "1.18.1")
 
     local GK4 = bootSheets({ me = ME })
     function GK4.NoticeUpdate() end
@@ -3971,7 +3973,7 @@ test("what's new: short notes from him about no one, each with a button to where
     -- From 1.12.0 the letter opens the patch notes and has no words of its own: one thing says what is new ("men
     -- hvorfor har vi patch notes og news ? skal det ikke være samme?", then "Fjern brevteksten", the owner,
     -- 2026-12-18). Drawn all the same, it says only that, and opens them.
-    for _, id in ipairs({ "1.12.0", "1.13.0", "1.14.0", "1.15.0", "1.16.0", "1.17.0", "1.18.0" }) do
+    for _, id in ipairs({ "1.12.0", "1.13.0", "1.14.0", "1.15.0", "1.16.0", "1.17.0", "1.18.0", "1.18.1" }) do
         local d = GK.LetterContent({ id = 1, kind = "news", news = id })
         eq(d.title .. ": " .. table.concat(d.lines, " / "), "Patch notes: Grudgekeeper has been updated.",
             id .. ": no words of its own")
@@ -7345,6 +7347,11 @@ local function order(GK, t)
     local o = { id = 1, rev = 1, name = GANK, c = "ROGUE", rf = "Orc", sx = 2, l = 40, reward = 200000,
         expires = time() + 47 * 3600, state = "o", hunter = "", why = "g", side = "A", ml = 50 }
     for k, v in pairs(t or {}) do o[k] = v end
+    -- a note (rule 2.11) last, every place before it said
+    if o.note then
+        return signed(GK, "W", 1, o.id, o.rev, o.name, o.c, o.rf, o.sx, o.l, o.reward, o.expires, o.state, o.hunter,
+            o.why, o.side, o.ml, o.paid or "", o.map or "", o.ago or "", o.note)
+    end
     -- where and when (rule 2.10) on the end only when a case gives them, paid's place left empty for them
     if o.map or o.ago then
         return signed(GK, "W", 1, o.id, o.rev, o.name, o.c, o.rf, o.sx, o.l, o.reward, o.expires, o.state, o.hunter,
@@ -7695,6 +7702,113 @@ local function boardPages(GK)
     W.loadFile("UI/PublicBoard.lua", GK)
     return GK
 end
+
+-- A public order's note (rule 2.11, #124): racist slurs show as one * per character and the rest as written, the usual
+-- dodges caught, and a harmless word that holds one kept whole. Each control cuts one way of reading out of Censor.lua.
+controlled("public orders: a note's slurs show as *, the rest as written", function()
+    local GK = boot()
+    local function Hidden(s, want)
+        local out, n = GK.CensorNote(s)
+        eq(out, want, s)
+        eq(n > 0, want ~= s, s .. ": counted")
+    end
+    Hidden("Camps the flight master", "Camps the flight master")
+    Hidden("dirty nigger camper", "dirty ****** camper")
+    Hidden("N1GG3R!!", "******!!")
+    Hidden("n.i.g.g.e.r", "***********")
+    Hidden("n i g g e r lol", "* * * * * * lol")
+    Hidden("n" .. string.char(209, 150) .. "gger", "******")         -- a Cyrillic i
+    Hidden("stupid spic", "stupid ****")
+    Hidden("rag head", "*** ****")
+    Hidden("чурка", "*****")
+    Hidden("жид", "***")
+    -- kept: a harmless word with one inside, the same letters across two words, one that is a slur only alone
+    Hidden("he sniggered", "he sniggered")
+    Hidden("this pic", "this pic")
+    Hidden("raccoon", "raccoon")
+    Hidden("Kevin Iggy", "Kevin Iggy")
+    Hidden("ожидать", "ожидать")
+    Hidden("хачапури", "хачапури")
+    eq(GK.CensorNote(nil), nil)
+    eq(GK.CensorNote(""), nil)
+end, {
+    { "a slur inside a word", '"n+i+g+g+[aeiouhyrz]", ', "", "Core/Censor.lua" },
+    { "digits for letters", '["0"] = "o", ["1"] = "i", ["3"] = "e",', '["0"] = "o",', "Core/Censor.lua" },
+    { "look-alike letters", "local l, y = LOOKS[c], CYR[c]", "local l, y = nil, CYR[c]", "Core/Censor.lua" },
+    { "signs stepped over", "        return nil" .. NL .. "    end" .. NL .. "    -- the signs of two",
+        '        return "#", "#"' .. NL .. "    end" .. NL .. "    -- the signs of two", "Core/Censor.lua" },
+    { "letters one by one", "        if j - i >= 3 then", "        if false then", "Core/Censor.lua" },
+    { "two words", "if words[i].lat:find(pair[1]) and words[i + 1].lat:find(pair[2]) then", "if false then",
+        "Core/Censor.lua" },
+    { "a harmless word", 'local FINE = { "^s+n+i+g+g+e+r+" }', "local FINE = {}", "Core/Censor.lua" },
+    { "a whole word only", 'for i, p in ipairs(WHOLE) do WHOLE[i] = "^" .. p .. "$" end', "", "Core/Censor.lua" },
+    { "a Russian whole word", "if WHOLE_CYR[cyr] then return true end", "", "Core/Censor.lua" },
+})
+
+-- Its note on the wire (rule 2.11): a peer's kept with its slurs hidden whatever client wrote it, and said once.
+controlled("public orders: a peer's note is kept with its slurs hidden, and said once", function()
+    local GK = boardPages((boardOn()))
+    W.hearBoard(KARI, order(GK, { note = "dirty nigger camps Tarren Mill" }))
+    local o = assert(held(GK, KARI, 1), "kept")
+    eq(o.note, "dirty ****** camps Tarren Mill")
+    local said
+    for _, l in ipairs(GK.PublicCard(KARI, 1).lines) do
+        if l:find("^Note: ") then said = l end
+    end
+    eq(said, "Note: dirty ****** camps Tarren Mill", "on its card")
+    W.hearBoard(KARI, order(GK, { rev = 2, note = "something else" }))
+    eq(o.rev, 2)
+    eq(o.note, "dirty ****** camps Tarren Mill", "said once")
+    W.hearBoard(EDVARD, order(GK, { name = "Other Orc" }))
+    local other = assert(held(GK, EDVARD, 1), "an order from a client before notes")
+    eq(other.note, nil)
+end, {
+    { "hidden as it arrives", "local note = GK.CensorNote and GK.CensorNote(f[20]) or nil", "local note = f[20]", PO },
+    { "said once", "        if not o.note then o.note = note end", "        o.note = note", PO },
+    { "on the card", '    if o.note then Say("Note", o.note) end', "", "UI/PublicBoard.lua" },
+})
+
+-- And ours: hidden as it goes up, said only while it is open (a claim's hunter needs the room), and cut to what one
+-- send holds, between two characters.
+controlled("public orders: ours - its note goes out with slurs hidden, only while open, and cut to one send", function()
+    local GK = boardPages((boardOn()))
+    GK.char.foes[GANK] = { k = 0, d = 1, hits = {}, last = time(), lastDeath = time() - 60 }
+    local o = assert(GK.PublicPost({ key = GANK, rf = "Orc", l = 52 }, 0, "c", "Camps; the nigger at the FP"))
+    eq(o.note, "Camps, the ****** at the FP")
+    local function LastW()
+        local last
+        for _, m in ipairs(W.boardSent) do
+            local body = m.text:match("^(.*);%x%x%x%x%x%x%x%x$") or m.text
+            if body:sub(1, 4) == "W;1;" then last = body end
+        end
+        return last
+    end
+    W.advance(5)
+    local w = assert(LastW(), "said")
+    eq(select(2, w:gsub(";", ";")), 19, "twenty fields")
+    eq(w:sub(-#o.note - 1), ";" .. o.note, "the note last")
+    -- beside a name too long for the rest (no real one is): as much of it as fits, cut between characters
+    W.boardSent = {}
+    o.n = string.rep(string.char(208, 175), 60)
+    o.note = string.rep(string.char(208, 182), 48)
+    W.advance(20 * 60)
+    w = assert(LastW(), "said again, its note cut to fit")
+    assert(#w + 9 <= 255, #w)
+    local tail = w:match(";([^;]*)$")
+    assert(#tail > 0 and #tail % 2 == 0 and o.note:sub(1, #tail) == tail, tail)
+    -- claimed: said without it
+    o.n, o.note = GANK, "Camps at the FP"
+    W.boardSent = {}
+    W.hearBoard(EDVARD, signed(GK, "K", 1, ME, o.id, 45))
+    W.advance(5)
+    w = assert(LastW(), "claimed, said")
+    assert(not w:find("Camps", 1, true), w)
+end, {
+    { "hidden as it goes up", "note = GK.CensorNote and GK.CensorNote(GK.Clean(note, NOTE_BYTES)) or nil",
+        "note = GK.Clean(note, NOTE_BYTES)", PO },
+    { "cut to one send", "            if #note > room then note = LIB.Sanitize(note, room) end", "", PO },
+    { "only while open", 'local note = o.state == "o" and o.note or nil', "local note = o.note", PO },
+})
 
 -- The public board's rules (2026-12-05: "info så de kan vite hvorfor de ikke kan legge ut en order", the owner): each
 -- number on the sheet is the rule's own, so a rule changed is a sheet changed. Fails without GK.PUBLIC_RULES: no
@@ -9623,10 +9737,68 @@ controlled("guild orders: with gold one stays up until they die, with none it ru
     for _, o in pairs(GK.Store().orders) do if o.by == KARI and o.state == "o" then open = open + 1 end end
     eq(open, 15, "Kari's fifteen kept, the sixteenth not")
 end, {
-    { "with gold it stays up", " and GK.Pot(o) == 0 then", " then", "Core/Guild.lua" },
-    { "two weeks on the wire", "    if o.state == \"o\" and GK.Pot(o) > 0 then return math.max(o.exp or 0, time() + 14 * GK.DAY) end\n",
+    { "with gold it stays up", " and GK.Pot(o) == 0 and not o.onSight then", " and not o.onSight then", "Core/Guild.lua" },
+    { "two weeks on the wire", "    if o.state == \"o\" and (o.onSight or GK.Pot(o) > 0) then return math.max(o.exp or 0, time() + 14 * GK.DAY) end\n",
       "", "Core/Guild.lua" },
     { "fifteen", "local MAX_OPEN_PER_POSTER = 15", "local MAX_OPEN_PER_POSTER = 10", "Core/Guild.lua" },
+})
+
+-- "logget på alten min og fikk opp denne. det er en gammel bounty jeg la ut på en av de andre altene mine. over en uke
+-- siden ... hvorfor fikk jeg random brev om det?" (the owner, 2026-12-23, #126). An order closed and let go stays let
+-- go: a guildmate's copy that never heard it close doesn't bring it back, nor one of this account's other characters'
+-- that we don't have, and a copy passed on says the end its poster last said, so it stops going round.
+controlled("guild orders: one closed and let go never comes back as new from a guildmate's old copy", function()
+    local GK, _, letters = bootOrders()
+    W.LIB.Debounce = function() end
+    GK.FaceOf = function() return {} end
+    GK.PruneRecent = GK.PruneRecent or function() end
+    GK.PruneSeen = GK.PruneSeen or function() end
+    local s, now = GK.Store(), time()
+    -- Kari's, with gold, withdrawn, and two weeks on let go
+    GK.ReceiveForTest("Grudgekeeper", msg("C", 1, 201, "Old One-Realm", "ROGUE", "Orc", 35, "", 2000, now,
+        now + 14 * GK.DAY, "o", "", ""), "GUILD", KARI)
+    assert(s.orders[KARI .. "#201"], "heard")
+    GK.ReceiveForTest("Grudgekeeper", msg("C", 1, 201, "Old One-Realm", "ROGUE", "Orc", 35, "", 2000, now,
+        now + 14 * GK.DAY, "x", "", ""), "GUILD", KARI)
+    eq(s.orders[KARI .. "#201"].state, "x", "withdrawn")
+    W.advance(15 * GK.DAY)
+    GK.Sweep()
+    eq(s.orders[KARI .. "#201"], nil, "let go two weeks on")
+    -- Edvard never heard it close, and passes it on as open
+    local before, t = #letters, time()
+    GK.ReceiveForTest("Grudgekeeper", msg("O", 1, KARI, 201, "Old One-Realm", "ROGUE", "Orc", 35, "", 2000, now,
+        t + 14 * GK.DAY, "o", "", ""), "GUILD", EDVARD)
+    eq(s.orders[KARI .. "#201"], nil, "an old open copy doesn't bring it back")
+    eq(#letters, before, "...nor a letter")
+    -- one of this account's other characters' that we don't have: let go by this account, whoever still has it
+    GK.db.alts = GK.db.alts or {}
+    GK.db.alts["Dorn Alt"] = { copy = {} }
+    GK.ReceiveForTest("Grudgekeeper", msg("O", 1, "Dorn Alt", 301, "Alt Target-Realm", "ROGUE", "Orc", 35, "", 2000, t,
+        t + 14 * GK.DAY, "o", "", ""), "GUILD", EDVARD)
+    eq(s.orders["Dorn Alt#301"], nil, "another character of ours: not taken in")
+    eq(#letters, before, "...no letter")
+    -- a guildmate's we never had still comes in, with its letter
+    GK.ReceiveForTest("Grudgekeeper", msg("O", 1, KARI, 202, "New One-Realm", "ROGUE", "Orc", 35, "", 2000, t,
+        t + 3 * GK.DAY, "o", "", ""), "GUILD", EDVARD)
+    local hers = assert(s.orders[KARI .. "#202"], "a guildmate's new one passed on: taken in")
+    eq(#letters, before + 1, "...with its letter")
+    -- passed on by us: the end Kari said, not two weeks from now - only she puts it off
+    W.advance(3600)
+    W.takeSent()
+    GK.ReceiveForTest("Grudgekeeper", msg("Q", 1), "GUILD", EDVARD)
+    W.advance(30)
+    local said
+    for _, m in ipairs(W.takeSent()) do
+        if m.text:sub(1, 2) == "O;" and fieldsOf(m.text)[4] == "202" then said = m.text end
+    end
+    assert(said, "passed on")
+    eq(tonumber(fieldsOf(said)[12]), hers.exp, "its end as Kari said it")
+    eq(hers.exp, t + 3 * GK.DAY)
+end, {
+    { "remembered as closed", "                Shut(s, key, now)" .. NL, "", "Core/Guild.lua" },
+    { "our other characters'", " and GK.db.alts[by] and by ~= GK.MyAltKey() then return end", " and false then return end",
+      "Core/Guild.lua" },
+    { "the poster's end", "o.reward, o.t, o.exp, o.state,", "o.reward, o.t, GK.WireExp(o), o.state,", "Core/Guild.lua" },
 })
 
 -- "leaver du guilden, fjernes guild orders, men vi kan lagre en sånn "backup" spilleren kan ha til han blir med i ny

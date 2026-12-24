@@ -8,8 +8,9 @@ leaderboard, and kill orders with a bounty on them.
   Make the windows bigger or smaller, from 80% to 150%, under Settings, Appearance.
 - The **War Map** tab beside News (in beta) is a map of Kalimdor and the Eastern Kingdoms that fills in as you fight: a zone is
   yours when your kills and assists there outnumber your deaths. **Guild** shows who in your guild holds each zone, by
-  the most kills and assists there, and **Public**, while the public board is on, who on your faction does. The
-  monthly standings start over on the 1st. Each zone shows its own map from the game, and the gear on the map switches
+  the most kills and assists there, and **Public**, while the public board is on, who on your faction does. There a
+  zone someone holds shows their banner; zoom in or hold the mouse over it for its name. Under your zone count is
+  the zone easiest for you to take, with the kills or assists it needs. The monthly standings start over on the 1st. Each zone shows its own map from the game, and the gear on the map switches
   to the game's zone pictures or to our AI-generated paintings. Click a zone to see your fights on its own map;
   `/grudge map` opens it.
 - The kill orders page lists the open orders: those with gold first, the biggest first, then those with
@@ -22,7 +23,9 @@ leaderboard, and kill orders with a bounty on them.
   or only yours - tabs under the title switch between them.
 - `/grudge post` writes a kill order on your target, or asks who when you have none. Posted on someone
   you saw a moment ago, it tells the guild where: the zone, and their pin on the world map. An order with gold on it
-  stays up until the target dies, and one without runs out after a week. You can have 15 open at a time. When someone
+  stays up until the target dies, and one without runs out after a week. Tick **Kill on sight** and the order lasts
+  forever: its bounty pays for the next kill only, and then guildmates can add more gold. You can have 15 open at a
+  time, and Post a kill order shows how many of yours are. When someone
   leaves the guild, their orders come down; your own are saved, and offered under Your earlier orders when you post in
   your next guild.
 - Each page of the window that you can add to has its action at the top - **Post a kill order**, **Add
@@ -69,7 +72,7 @@ leaderboard, and kill orders with a bounty on them.
   leaderboard with players on your side outside your guild, over a channel kept out of your chat. **Public** at the
   bottom of Post a kill order puts one up: only on someone who killed you or your guild in the last week, never one
   more than 10 levels below you, up to 50g from you and 10g from each of ten backers, for 7 days, and one order per
-  player - anyone else adds gold to it. Each order shows the zone where the target last killed you or a guildmate, and
+  player - anyone else adds gold to it. It can carry a short note, as a guild order can. Each order shows the zone where the target last killed you or a guildmate, and
   how long ago. When a player on the board sees the target, the order shows where they were seen, with a pin on the
   map for 15 minutes; untick **Report targets I see** to keep where you see them to yourself. The first killing blow on the target claims it; whoever put gold on it gets a
   letter and the mailbox's card, and decides: **Mark as paid** or **I won't pay**. Refusals show on both the payer

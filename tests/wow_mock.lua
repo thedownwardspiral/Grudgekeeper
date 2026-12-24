@@ -102,7 +102,22 @@ local function NewLib()
         s = s:gsub("%c", " "):gsub("|", "/")
         s = strtrim(s)
         maxLen = tonumber(maxLen) or 128
-        if #s > maxLen then s = s:sub(1, maxLen) end
+        if #s > maxLen then
+            s = s:sub(1, maxLen)
+            -- never through a UTF-8 character, as the real one has since LibForever 1.0.3: step back over the trailing bytes,
+            -- and drop the last character if it didn't fit whole
+            local i = #s
+            while i > 0 do
+                local b = s:byte(i)
+                if b < 0x80 or b >= 0xC0 then break end
+                i = i - 1
+            end
+            local lead = i > 0 and s:byte(i) or 0
+            if lead >= 0xC0 then
+                local need = (lead >= 0xF0 and 4) or (lead >= 0xE0 and 3) or 2
+                if #s - i + 1 < need then s = s:sub(1, i - 1) end
+            end
+        end
         return s
     end
     function LIB.RegisterComm(prefix, fn)
@@ -257,7 +272,7 @@ function M.boot(opts)
 
     local GK = {}
     for _, file in ipairs({ "Core/Core.lua", "Core/Alts.lua", "Core/Notes.lua", "Core/Import.lua", "Core/Public.lua",
-            "Core/PublicOrders.lua", "Core/PublicScores.lua", "Core/WarRecord.lua" }) do
+            "Core/Censor.lua", "Core/PublicOrders.lua", "Core/PublicScores.lua", "Core/WarRecord.lua" }) do
         M.loadFile(file, GK)
     end
     -- opts.ui: the ledger's side of the notes (NotesUI.lua), with stand-ins for the files it builds on
